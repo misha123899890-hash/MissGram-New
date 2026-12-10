@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>MissGram</title>
+<script src="/socket.io/socket.io.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="toast"></div>
+
+<!-- Экран технических работ -->
+<div id="maintenance-screen" class="screen-overlay hidden" style="z-index: 9999;">
+  <div class="plane-badge" style="font-size:50px;">🛠</div>
+  <div class="auth-box">
+    <div style="font-size:22px; font-weight:700; margin-bottom:10px;">Технические работы</div>
+    <div style="font-size:14px; color:var(--text-sec); margin-bottom:20px;">MissGram временно приостановлен.</div>
+  </div>
+</div>
+
+<!-- Экран заморозки -->
+<div id="frozen-screen" class="screen-overlay hidden" style="z-index:800;">
+  <div class="plane-badge" style="font-size:50px;">❄️</div>
+  <div class="auth-box">
+    <div style="font-size:22px; font-weight:700; margin-bottom:10px;">Аккаунт заморожен</div>
+    <div style="font-size:14px; color:var(--text-sec); margin-bottom:20px;">Ваш аккаунт был заморожен.</div>
+    <button class="tg-btn" onclick="logout()">Выйти</button>
+  </div>
+</div>
+
+<!-- Авторизация (в стиле Flashgram) -->
+<div id="auth-screen" class="screen-overlay">
+  <div style="width: 100%; max-width: 400px; padding: 20px;">
+    <div style="text-align: center; margin-bottom: 30px;">
+      <div style="font-size: 24px; font-weight: 700; margin-bottom: 8px;">Номер телефона</div>
+      <div style="font-size: 14px; color: var(--text-sec); line-height: 1.4;">Проверьте SMS в боте.<br>Сверьте номера.</div>
+    </div>
+
+    <!-- Поле Страна (заглушка для красоты) -->
+    <div style="border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; position: relative;">
+      <div style="position: absolute; top: -8px; left: 12px; background: var(--bg); padding: 0 4px; font-size: 12px; color: var(--text-sec);">Страна</div>
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
+        <span>💎 Anonymous Numbers</span>
+        <span style="color: var(--text-sec);">›</span>
+      </div>
+    </div>
+
+    <!-- Поле Номер телефона -->
+    <div style="border: 1px solid var(--accent); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; position: relative;">
+      <div style="position: absolute; top: -8px; left: 12px; background: var(--bg); padding: 0 4px; font-size: 12px; color: var(--accent);">Номер телефона</div>
+      <div style="display: flex; align-items: center; margin-top: 4px;">
+        <span style="font-size: 18px; font-weight: 600; color: var(--accent); margin-right: 12px;">+888</span>
+        <input id="inp-phone" type="tel" value="" placeholder="0000 0000" style="background: none; border: none; outline: none; color: var(--text); font-size: 18px; width: 100%;">
+      </div>
+    </div>
+
+    <!-- Галочка синхронизации -->
+    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 30px;">
+      <div style="width: 20px; height: 20px; background: var(--accent); border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 14px;">✔</div>
+      <span style="font-size: 15px;">Синхронизировать контакты</span>
+    </div>
+
+    <!-- Круглая кнопка "Далее" -->
+    <div style="display: flex; justify-content: flex-end;">
+      <button onclick="requestCode()" style="width: 60px; height: 60px; border-radius: 50%; background: var(--accent); color: #fff; border: none; font-size: 24px; cursor: pointer; box-shadow: 0 4px 20px rgba(46, 166, 255, 0.4);">→</button>
+    </div>
+  </div>
+</div>
+
+<!-- Экран ввода кода -->
+<div id="step-code" class="screen-overlay hidden" style="background: var(--bg); z-index: 600;">
+  <div style="width: 100%; max-width: 400px; padding: 20px;">
+    <div style="text-align: center; margin-bottom: 30px;">
+      <div style="font-size: 24px; font-weight: 700; margin-bottom: 8px;">Введите код</div>
+      <div style="font-size: 14px; color: var(--text-sec); line-height: 1.4;">Мы отправили SMS с кодом проверки на Ваш<br>телефон <span id="code-phone-title">+888...</span></div>
+    </div>
+
+    <div style="display: flex; gap: 10px; justify-content: center; margin-bottom: 40px;">
+      <input type="number" id="inp-code" maxlength="5" placeholder="•••••" style="width: 100%; max-width: 280px; text-align: center; font-size: 24px; letter-spacing: 10px; background: none; border: 2px solid var(--accent); border-radius: 12px; padding: 12px; color: var(--text); outline: none;">
+    </div>
+
+    <div style="display: flex; justify-content: flex-end;">
+      <button onclick="verifyCode()" style="width: 60px; height: 60px; border-radius: 50%; background: var(--accent); color: #fff; border: none; font-size: 24px; cursor: pointer; box-shadow: 0 4px 20px rgba(46, 166, 255, 0.4);">→</button>
+    </div>
+  </div>
+</div>
+
+<!-- Экран ввода пароля -->
+<div id="step-pass" class="screen-overlay hidden" style="background: var(--bg); z-index: 600;">
+  <div style="width: 100%; max-width: 400px; padding: 20px;">
+    <div style="text-align: center; margin-bottom: 30px;">
+      <div style="font-size: 24px; font-weight: 700; margin-bottom: 8px;">Облачный пароль</div>
+      <div style="font-size: 14px; color: var(--text-sec); line-height: 1.4;">Введите пароль для входа в аккаунт.</div>
+    </div>
+
+    <input id="inp-login-pass" type="password" placeholder="Пароль" style="width: 100%; padding: 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-sec); color: var(--text); font-size: 16px; outline: none; margin-bottom: 20px;">
+
+    <div style="display: flex; justify-content: flex-end;">
+      <button onclick="verifyPassword()" style="width: 60px; height: 60px; border-radius: 50%; background: var(--accent); color: #fff; border: none; font-size: 24px; cursor: pointer; box-shadow: 0 4px 20px rgba(46, 166, 255, 0.4);">→</button>
+    </div>
+  </div>
+</div>
+
+<!-- Экран регистрации -->
+<div id="step-reg" class="screen-overlay hidden" style="background: var(--bg); z-index: 600;">
+  <div style="width: 100%; max-width: 400px; padding: 20px;">
+    <div style="text-align: center; margin-bottom: 20px;">
+      <div style="font-size: 24px; font-weight: 700; margin-bottom: 8px;">Регистрация</div>
+      <div style="font-size: 14px; color: var(--text-sec);">Придумайте имя и пароль</div>
+    </div>
+    <input id="inp-fname" class="tg-input" placeholder="Имя">
+    <input id="inp-lname" class="tg-input" placeholder="Фамилия">
+    <input id="inp-uname" class="tg-input" placeholder="@username">
+    <input id="inp-reg-pass" class="tg-input" type="password" placeholder="Пароль">
+    <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
+      <button onclick="completeRegister()" style="width: 60px; height: 60px; border-radius: 50%; background: var(--accent); color: #fff; border: none; font-size: 24px; cursor: pointer; box-shadow: 0 4px 20px rgba(46, 166, 255, 0.4);">→</button>
+    </div>
+  </div>
+</div>
+
+<!-- Чаты -->
+<div id="tab-chats" class="content hidden">
+  <div class="ios-header">
+    <button class="header-action" onclick="openNewChatModal()">Изм.</button>
+    <div class="header-brand"><span>MissGram</span></div>
+    <button class="header-action" style="font-size:20px;" onclick="openNewChatModal()">✎</button>
+  </div>
+  <div style="padding: 0 16px 8px;">
+    <div style="background: var(--bg-sec); border-radius: 12px; padding: 8px 12px; display: flex; align-items: center; gap: 8px;">
+      <span style="color: var(--text-sec);">🔍</span>
+      <input id="chat-search" placeholder="Поиск чатов" style="background: none; border: none; color: var(--text); outline: none; width: 100%;" oninput="renderChats()">
+    </div>
+  </div>
+  <div id="chats-list"></div>
+</div>
+
+<!-- Контакты -->
+<div id="tab-contacts" class="content hidden">
+  <div class="ios-header"><span style="width:40px;"></span><div class="header-brand"><span>Контакты</span></div><button class="header-action" onclick="openNewChatModal()">+</button></div>
+  <div style="padding: 0 16px 8px;">
+    <div style="background: var(--bg-sec); border-radius: 12px; padding: 8px 12px; display: flex; align-items: center; gap: 8px;">
+      <span style="color: var(--text-sec);">🔍</span>
+      <input id="contact-search" placeholder="Поиск" style="background: none; border: none; color: var(--text); outline: none; width: 100%;" oninput="renderContacts()">
+    </div>
+  </div>
+  <div id="contacts-list"></div>
+</div>
+
+<!-- Настройки -->
+<div id="tab-settings" class="content hidden">
+  <div class="ios-header"><span style="width:50px;"></span><div class="header-brand"><span>Настройки</span></div><button class="header-action" onclick="saveProfile()">Готово</button></div>
+  
+  <div class="ios-group" style="padding:16px;">
+    <div style="font-size:12px; color:var(--text-sec); font-weight:600; margin-bottom:10px; text-transform:uppercase;">Профиль</div>
+    <input id="set-fname" class="tg-input" placeholder="Имя">
+    <input id="set-lname" class="tg-input" placeholder="Фамилия">
+    <input id="set-uname" class="tg-input" placeholder="@username">
+    <input id="set-bio" class="tg-input" placeholder="О себе" style="margin-bottom:10px;">
+    <button class="tg-btn" style="background:var(--bg-hover); color:var(--text);" onclick="openAvatarPicker()">🖼 Выбрать аватарку</button>
+  </div>
+
+  <div class="ios-group">
+    <div style="font-size:12px; color:var(--text-sec); font-weight:600; padding:13px 16px 5px; text-transform:uppercase;">Игры</div>
+    <div class="ios-row" onclick="openWheelGame()"><div class="ios-icon" style="background:#f59e0b;">🎰</div><div style="flex:1; font-weight:500;">Колесо Фортуны</div><div style="color:var(--accent); font-weight:600;">500 ⭐</div></div>
+    <div class="ios-row" onclick="openSportsBet()"><div class="ios-icon" style="background:#10b981;">🏆</div><div style="flex:1; font-weight:500;">Ставки на спорт</div><div style="color:var(--text-sec);">›</div></div>
+  </div>
+
+  <div class="ios-group">
+    <div class="ios-row" onclick="openMarket()"><div class="ios-icon" style="background:#8b5cf6;">🛒</div><div style="flex:1; font-weight:500;">Рынок NFT</div></div>
+  </div>
+
+  <div class="ios-group">
+    <div style="font-size:12px; color:var(--text-sec); font-weight:600; padding:13px 16px 5px; text-transform:uppercase;">Темы</div>
+    <div class="ios-row" onclick="setTheme('dark')"><div class="ios-icon" style="background:#1c1c1e;">🌙</div><div style="flex:1;">Тёмная</div></div>
+    <div class="ios-row" onclick="setTheme('light')"><div class="ios-icon" style="background:#f2f4f7; color:#000;">☀️</div><div style="flex:1;">Светлая</div></div>
+  </div>
+
+  <!-- Панель разработчика -->
+  <div id="dev-panel" class="ios-group hidden" style="border: 1px solid #ef4444;">
+    <div style="font-size:12px; color:#ef4444; font-weight:600; padding:13px 16px 5px; text-transform:uppercase;">🛠 Панель разработчика</div>
+    <div class="ios-row" onclick="openDevAdminPanel()"><div class="ios-icon" style="background:#ef4444;">👑</div><div style="flex:1;">Управление пользователями</div></div>
+    <div class="ios-row" onclick="toggleMaintenanceMode()"><div class="ios-icon" style="background:#f59e0b;">🛠</div><div style="flex:1;">Режим обновления</div></div>
+  </div>
+
+  <div class="ios-group">
+    <div class="ios-row" onclick="logout()"><div class="ios-icon" style="background:#ef4444;">🚪</div><div style="flex:1; color:#ef4444;">Выйти</div></div>
+  </div>
+</div>
+
+<!-- Профиль -->
+<div id="tab-profile" class="content hidden">
+  <div class="ios-header" style="background: transparent; border: none;">
+    <span style="width:45px;"></span>
+    <div class="header-brand" style="justify-content: center; flex: 1;"><span>Профиль</span></div>
+    <button class="header-action" onclick="switchTab('settings')" style="font-size: 20px;">✎</button>
+  </div>
+  <div class="prof-hero">
+    <div style="position: relative; width: 110px; height: 110px; margin: 0 auto 12px;">
+      <div class="avatar" id="prof-avatar" style="width:110px; height:110px; font-size:44px; background: #2ea6ff;">U</div>
+      <div style="position: absolute; bottom: 0; right: 0; width: 32px; height: 32px; background: var(--accent); border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 3px solid var(--bg);">📷</div>
+    </div>
+    
+    <div style="font-size:24px; font-weight:700;" id="prof-name">Имя</div>
+    <div style="color:var(--accent); font-size:13px; margin-top:4px;" id="prof-status">в сети</div>
+    
+    <div style="display: flex; justify-content: center; gap: 10px; margin-top: 16px;">
+      <div style="background: var(--bg-sec); border-radius: 20px; padding: 4px 12px; font-size: 13px; display: flex; align-items: center; gap: 6px; border: 1px solid var(--border);">💎 4.8</div>
+      <div style="background: var(--bg-sec); border-radius: 20px; padding: 4px 12px; font-size: 13px; display: flex; align-items: center; gap: 6px; border: 1px solid var(--border);">⭐ <span id="prof-stars">0</span></div>
+    </div>
+
+    <div class="ios-group" style="margin: 20px 16px; padding: 16px; text-align: left;">
+      <div style="font-size: 16px; margin-bottom: 4px;" id="prof-phone">+7 (XXX) XXX-XX-XX</div>
+      <div style="color: var(--text-sec); font-size: 13px;">Телефон</div>
+      
+      <div style="font-size: 16px; margin-top: 12px; margin-bottom: 4px;" id="prof-uname">@username</div>
+      <div style="color: var(--text-sec); font-size: 13px;">Имя пользователя</div>
+    </div>
+
+    <div style="margin-top: 12px; padding: 0 20px;">
+      <div style="font-size: 12px; color: var(--text-sec); text-align: left;">Уровень <span id="prof-level">1</span></div>
+      <div style="width: 100%; height: 6px; background: var(--border); border-radius: 3px; margin-top: 4px; overflow: hidden;">
+        <div id="prof-xp-bar" style="height: 100%; width: 0%; background: var(--accent); transition: width 0.3s;"></div>
+      </div>
+    </div>
+  </div>
+  <div style="padding: 12px 16px 2px; font-weight:700; font-size:15px;">🎁 Подарки (<span id="my-gifts-count">0</span>)</div>
+  <div id="my-gifts-grid" class="nft-grid"></div>
+</div>
+
+<!-- Навигация -->
+<div class="floating-nav">
+  <button id="nav-chats" class="nav-pill active" onclick="switchTab('chats')"><span>💬</span><span>Чаты</span></button>
+  <button id="nav-contacts" class="nav-pill" onclick="switchTab('contacts')"><span>👥</span><span>Контакты</span></button>
+  <button id="nav-settings" class="nav-pill" onclick="switchTab('settings')"><span>⚙️</span><span>Настройки</span></button>
+  <button id="nav-profile" class="nav-pill" onclick="switchTab('profile')"><span>👤</span><span>Профиль</span></button>
+</div>
+
+<!-- Чат -->
+<div id="chat-room" class="full-view hidden">
+  <div class="ios-header">
+    <button class="header-action" onclick="closeChat()">‹ Назад</button>
+    <div style="text-align:center; flex:1;" id="room-title">Чат</div>
+    <div class="avatar" id="room-avatar" style="width:36px; height:36px; font-size:14px;">M</div>
+  </div>
+  <div id="messages-area" class="messages-area"></div>
+  <div id="chat-input-bar" class="chat-input-bar">
+    <input id="msg-input" class="tg-input" style="margin:0; border-radius:20px;" placeholder="Сообщение..." onkeydown="if(event.key==='Enter') sendMessage()">
+    <button class="send-btn" onclick="sendMessage()">↑</button>
+  </div>
+</div>
+
+<div id="modal-backdrop" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal()">
+  <div class="modal-card" id="modal-content"></div>
+</div>
+
+<script src="script.js"></script>
+</body>
+        </html>
