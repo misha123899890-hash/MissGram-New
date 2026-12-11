@@ -78,6 +78,7 @@ async function init() {
 init();
 
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+app.use(express.static(__dirname));
 
 const pendingCodes = {};
 function normalizePhone(phone) { return String(phone || '').replace(/[^\d+]/g, ''); }
