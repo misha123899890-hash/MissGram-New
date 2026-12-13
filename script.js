@@ -21,7 +21,9 @@ function toast(msg) {
 
 // --- АВТОРИЗАЦИЯ ---
 function requestCode() {
-  tempPhone = document.getElementById('inp-phone').value.trim();
+  const countryCode = document.getElementById('country-code').value;
+  const rawPhone = document.getElementById('inp-phone').value.trim();
+  tempPhone = countryCode + rawPhone.replace(/[^\d]/g, '');
   socket.emit('request_code', { phone: tempPhone });
 }
 
@@ -95,17 +97,24 @@ function updateUI() {
 
   document.getElementById('prof-name').textContent = `${currentUser.firstName} ${currentUser.lastName || ''}`.trim();
   document.getElementById('prof-uname').textContent = '@' + currentUser.username;
-  document.getElementById('prof-phone').textContent = currentUser.phone;
+  document.getElementById('prof-phone').textContent = currentUser.hidePhone ? 'Номер скрыт' : currentUser.phone;
   document.getElementById('prof-stars').textContent = currentUser.stars;
   document.getElementById('prof-ton').textContent = currentUser.ton;
   
-  // Телефон
-  document.getElementById('phone-stars').textContent = currentUser.stars + ' ⭐';
-  document.getElementById('phone-ton').textContent = currentUser.ton + ' 💎';
+  // Новогодний значок
+  const newYearBadge = document.getElementById('prof-newyear-badge');
+  if (currentUser.newYearBadge) newYearBadge.classList.remove('hidden');
+  else newYearBadge.classList.add('hidden');
 
-  const devPanel = document.getElementById('dev-panel');
-  if (currentUser.role === 'dev' || currentUser.role === 'admin') devPanel.classList.remove('hidden');
-  else devPanel.classList.add('hidden');
+  // Переключатель номера
+  const toggle = document.getElementById('set-phone-toggle');
+  if (toggle) toggle.textContent = currentUser.hidePhone ? '🔒' : '🔓';
+
+  // Настройки профиля
+  document.getElementById('set-fname').value = currentUser.firstName;
+  document.getElementById('set-lname').value = currentUser.lastName || '';
+  document.getElementById('set-uname').value = currentUser.username;
+  document.getElementById('set-bio').value = currentUser.bio || '';
 
   renderChats();
   renderContacts();
@@ -117,7 +126,6 @@ function switchTab(tab) {
     document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
     document.getElementById('nav-' + t).classList.toggle('active', t === tab);
   });
-  if (tab === 'phone') socket.emit('get_rating');
 }
 
 function saveProfile() {
@@ -130,6 +138,14 @@ function saveProfile() {
     avatar: currentUser.avatar
   });
   toast('Профиль обновлен');
+}
+
+// Скрытие номера
+function togglePhoneVisibility() {
+  if (!currentUser) return;
+  currentUser.hidePhone = !currentUser.hidePhone;
+  updateUI();
+  toast(currentUser.hidePhone ? 'Номер скрыт' : 'Номер виден всем');
 }
 
 // --- ЧАТЫ ---
@@ -200,26 +216,140 @@ function sendMessage() {
   inp.value = '';
 }
 
-// --- СМАРТФОН (КРИПТА) ---
-function exchangeStarsPhone() {
-  const amount = Number(document.getElementById('phone-exchange-input').value);
-  if (!amount || amount < 100) return toast('Минимум 100 Stars');
-  socket.emit('exchange_stars', { phone: currentUser.phone, amount: amount });
-  document.getElementById('phone-exchange-input').value = '';
+// --- НОВОГОДНИЙ ИВЕНТ ---
+function claimNewYearGift() {
+  socket.emit('claim_new_year_gift', { phone: currentUser.phone });
 }
 
-socket.on('rating_data', (users) => {
-  const list = document.getElementById('phone-rating-list');
-  list.innerHTML = '';
-  users.forEach((u, index) => {
-    list.innerHTML += `<div style="display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #30363d;">
-      <span>${index + 1}. @${u.username}</span>
-      <span style="color: #f59e0b; font-weight: bold;">${u.stars} ⭐</span>
-    </div>`;
-  });
+socket.on('admin_abuse_started', (msg) => {
+  toast(msg);
+  document.body.classList.add('new-year');
+  setTimeout(() => document.body.classList.remove('new-year'), 10000);
 });
 
+// --- ИГРЫ ---
+function openWheelGame() {
+  const h = el('div', '', '🎰 Колесо Фортуны');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
+  const sub = el('div', '', 'Стоимость спина: 500 ⭐');
+  sub.style.cssText = 'font-size:14px; color:var(--text-sec); margin-bottom:20px; text-align:center;';
+
+  const wheelWrap = el('div');
+  wheelWrap.id = 'fortune-wheel';
+  wheelWrap.style.cssText = 'width: 200px; height: 200px; margin: 0 auto 20px; border-radius: 50%; border: 8px solid var(--accent); background: conic-gradient(#2ea6ff 0deg 45deg, #1d4ed8 45deg 90deg, #10b981 90deg 135deg, #ef4444 135deg 180deg, #f59e0b 180deg 225deg, #8b5cf6 225deg 270deg, #ec4899 270deg 315deg, #14b8a6 315deg 360deg); transition: transform 4s cubic-bezier(0.2, 0.8, 0.2, 1);';
+  
+  const btn = el('button', 'tg-btn', 'Крутить за 500 ⭐');
+  btn.onclick = () => {
+    if (currentUser.stars < 500) return toast('Недостаточно Stars!');
+    btn.disabled = true; btn.textContent = 'Крутим...';
+    wheelWrap.style.transform = `rotate(${360 * 5 + Math.random() * 360}deg)`;
+    socket.emit('spin_wheel', { playerPhone: currentUser.phone });
+  };
+
+  showModal([h, sub, wheelWrap, btn]);
+}
+
+socket.on('wheel_result', () => {
+  setTimeout(() => {
+    const btn = document.querySelector('.modal-card button');
+    if (btn) { btn.disabled = false; btn.textContent = 'Крутить за 500 ⭐'; }
+  }, 4000);
+});
+
+function openSportsBet() {
+  const h = el('div', '', '🏆 Ставки на спорт');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px;';
+  const btn1 = el('button', 'tg-btn', '⚽ Реал - Барселона (х2)');
+  btn1.style.marginBottom = '10px';
+  btn1.onclick = () => {
+    const amount = prompt('Сумма ставки?');
+    if (amount) socket.emit('place_bet', { playerPhone: currentUser.phone, amount: Number(amount), match: 'Реал-Барса', coef: 2.0 });
+    closeModal();
+  };
+  showModal([h, btn1]);
+}
+
+// --- АДМИНКА ---
+function openAdminModal() {
+  const pass = prompt('Введите пароль администратора:');
+  if (pass !== 'misha777') return toast('Неверный пароль');
+  
+  const h = el('div', '', '👑 Админ-панель');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
+  
+  const select = el('select', 'tg-input');
+  select.innerHTML = '<option value="">Выберите пользователя...</option>';
+  allUsers.forEach(u => {
+    select.innerHTML += `<option value="${u.username}">${u.firstName} (@${u.username})</option>`;
+  });
+
+  const actions = el('div');
+  actions.style.cssText = 'display: flex; flex-direction: column; gap: 8px; margin-top: 15px;';
+  
+  const btnBan = el('button', 'tg-btn', '🚫 Забанить');
+  btnBan.style.background = '#ef4444';
+  btnBan.onclick = () => {
+    const reason = prompt('Причина:');
+    if (reason && select.value) socket.emit('admin_ban', { adminPass: pass, targetUsername: select.value, reason });
+  };
+
+  const btnFreeze = el('button', 'tg-btn', '❄️ Заморозить');
+  btnFreeze.style.background = '#3b82f6';
+  btnFreeze.onclick = () => {
+    if (!select.value) return;
+    socket.emit('admin_freeze', { adminPass: pass, targetUsername: select.value, freeze: true });
+  };
+
+  const btnAbuse = el('button', 'tg-btn', '🚨 Админ-Абьюз');
+  btnAbuse.style.background = '#f59e0b';
+  btnAbuse.onclick = () => {
+    socket.emit('admin_abuse', { adminPass: pass });
+    closeModal();
+  };
+
+  actions.append(btnBan, btnFreeze, btnAbuse);
+  showModal([h, select, actions]);
+}
+
 // --- МОДАЛКИ ---
+function openAvatarPicker() {
+  const h = el('div', '', 'Выберите аватарку');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
+  
+  const grid = el('div');
+  grid.style.cssText = 'display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;';
+  
+  const avatars = [
+    'https://i.postimg.cc/NjTTpsvg/9b652fe11b2ccf7521b93408c0f85457.jpg',
+    'https://i.postimg.cc/RZffXSxN/9fb22e6864d97e911556cdab466903a3.jpg',
+    'https://i.postimg.cc/43gc0DXf/a9399d55b3dc77b7435cf5abaae8fb33.jpg',
+    'https://i.postimg.cc/T3mmCdvY/c07998f6a8d1adec5d9af689d990f25f.jpg',
+    'https://i.postimg.cc/rpk4HBqF/fb3384b6cb5396e267b6825d56db62f0.jpg'
+  ];
+  
+  avatars.forEach(url => {
+    const img = el('img');
+    img.src = url;
+    img.style.cssText = 'width: 80px; height: 80px; border-radius: 50%; object-fit: cover; cursor: pointer; border: 2px solid var(--border);';
+    img.onclick = () => {
+      socket.emit('update_profile', { phone: currentUser.phone, avatar: url });
+      closeModal();
+      toast('Аватарка обновлена!');
+    };
+    grid.appendChild(img);
+  });
+  
+  showModal([h, grid]);
+}
+
+function openMarket() {
+  const h = el('div', '', '🛒 Рынок NFT');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px;';
+  const list = el('div');
+  list.innerHTML = '<div style="color:var(--text-sec)">Рынок временно пуст</div>';
+  showModal([h, list]);
+}
+
 function showModal(nodes) {
   const box = document.getElementById('modal-content');
   box.innerHTML = '';
@@ -228,7 +358,17 @@ function showModal(nodes) {
 }
 function closeModal() { document.getElementById('modal-backdrop').classList.add('hidden'); }
 
-// --- АВТОВХОД ---
+function setTheme(theme) {
+  document.body.className = theme === 'dark' ? '' : theme;
+  localStorage.setItem('missgram_theme', theme);
+}
+
+function logout() {
+  localStorage.removeItem('missgram_phone');
+  document.cookie = "missgram_phone=; max-age=0; path=/";
+  location.reload();
+}
+
 window.addEventListener('DOMContentLoaded', () => {
   let savedPhone = localStorage.getItem('missgram_phone');
   if (!savedPhone) {
