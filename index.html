@@ -10,95 +10,44 @@
 <body>
 <div id="toast"></div>
 
-<!-- Экран технических работ -->
-<div id="maintenance-screen" class="screen-overlay hidden" style="z-index: 9999;">
-  <div class="plane-badge" style="font-size:50px;">🛠</div>
-  <div class="auth-box">
-    <div style="font-size:22px; font-weight:700; margin-bottom:10px;">Технические работы</div>
-    <div style="font-size:14px; color:var(--text-sec); margin-bottom:20px;">MissGram временно приостановлен.</div>
-  </div>
-</div>
-
-<!-- Экран заморозки -->
-<div id="frozen-screen" class="screen-overlay hidden" style="z-index:800;">
-  <div class="plane-badge" style="font-size:50px;">❄️</div>
-  <div class="auth-box">
-    <div style="font-size:22px; font-weight:700; margin-bottom:10px;">Аккаунт заморожен</div>
-    <div style="font-size:14px; color:var(--text-sec); margin-bottom:20px;">Ваш аккаунт был заморожен.</div>
-    <button class="tg-btn" onclick="logout()">Выйти</button>
-  </div>
-</div>
-
-<!-- Авторизация (в стиле Flashgram) -->
+<!-- Экран регистрации -->
 <div id="auth-screen" class="screen-overlay">
   <div style="width: 100%; max-width: 400px; padding: 20px;">
     <div style="text-align: center; margin-bottom: 30px;">
       <div style="font-size: 24px; font-weight: 700; margin-bottom: 8px;">Номер телефона</div>
-      <div style="font-size: 14px; color: var(--text-sec); line-height: 1.4;">Проверьте SMS в боте.<br>Сверьте номера.</div>
+      <div style="font-size: 14px; color: var(--text-sec);">Проверьте SMS в боте.</div>
     </div>
-
-    <!-- Поле Страна (заглушка для красоты) -->
-    <div style="border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; position: relative;">
-      <div style="position: absolute; top: -8px; left: 12px; background: var(--bg); padding: 0 4px; font-size: 12px; color: var(--text-sec);">Страна</div>
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
-        <span>💎 Anonymous Numbers</span>
-        <span style="color: var(--text-sec);">›</span>
-      </div>
-    </div>
-
-    <!-- Поле Номер телефона -->
-    <div style="border: 1px solid var(--accent); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; position: relative;">
-      <div style="position: absolute; top: -8px; left: 12px; background: var(--bg); padding: 0 4px; font-size: 12px; color: var(--accent);">Номер телефона</div>
-      <div style="display: flex; align-items: center; margin-top: 4px;">
+    <div style="border: 1px solid var(--accent); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px;">
+      <div style="display: flex; align-items: center;">
         <span style="font-size: 18px; font-weight: 600; color: var(--accent); margin-right: 12px;">+888</span>
-        <input id="inp-phone" type="tel" value="" placeholder="0000 0000" style="background: none; border: none; outline: none; color: var(--text); font-size: 18px; width: 100%;">
+        <input id="inp-phone" type="tel" placeholder="0000 0000" style="background: none; border: none; outline: none; color: var(--text); font-size: 18px; width: 100%;">
       </div>
     </div>
-
-    <!-- Галочка синхронизации -->
-    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 30px;">
-      <div style="width: 20px; height: 20px; background: var(--accent); border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 14px;">✔</div>
-      <span style="font-size: 15px;">Синхронизировать контакты</span>
-    </div>
-
-    <!-- Круглая кнопка "Далее" -->
-    <div style="display: flex; justify-content: flex-end;">
-      <button onclick="requestCode()" style="width: 60px; height: 60px; border-radius: 50%; background: var(--accent); color: #fff; border: none; font-size: 24px; cursor: pointer; box-shadow: 0 4px 20px rgba(46, 166, 255, 0.4);">→</button>
-    </div>
+    <button onclick="requestCode()" class="tg-btn" style="width: 100%;">Продолжить</button>
   </div>
 </div>
 
-<!-- Экран ввода кода -->
+<!-- Экран кода -->
 <div id="step-code" class="screen-overlay hidden" style="background: var(--bg); z-index: 600;">
   <div style="width: 100%; max-width: 400px; padding: 20px;">
     <div style="text-align: center; margin-bottom: 30px;">
       <div style="font-size: 24px; font-weight: 700; margin-bottom: 8px;">Введите код</div>
-      <div style="font-size: 14px; color: var(--text-sec); line-height: 1.4;">Мы отправили SMS с кодом проверки на Ваш<br>телефон <span id="code-phone-title">+888...</span></div>
+      <div style="font-size: 14px; color: var(--text-sec);">Код отправлен на <span id="code-phone-title">+888...</span></div>
     </div>
-
-    <div style="display: flex; gap: 10px; justify-content: center; margin-bottom: 40px;">
-      <input type="number" id="inp-code" maxlength="5" placeholder="•••••" style="width: 100%; max-width: 280px; text-align: center; font-size: 24px; letter-spacing: 10px; background: none; border: 2px solid var(--accent); border-radius: 12px; padding: 12px; color: var(--text); outline: none;">
-    </div>
-
-    <div style="display: flex; justify-content: flex-end;">
-      <button onclick="verifyCode()" style="width: 60px; height: 60px; border-radius: 50%; background: var(--accent); color: #fff; border: none; font-size: 24px; cursor: pointer; box-shadow: 0 4px 20px rgba(46, 166, 255, 0.4);">→</button>
-    </div>
+    <input type="number" id="inp-code" placeholder="Код" style="width: 100%; text-align: center; font-size: 24px; letter-spacing: 10px; background: var(--bg-sec); border: 2px solid var(--accent); border-radius: 12px; padding: 12px; color: var(--text); outline: none; margin-bottom: 20px;">
+    <button onclick="verifyCode()" class="tg-btn" style="width: 100%;">Подтвердить</button>
   </div>
 </div>
 
-<!-- Экран ввода пароля -->
+<!-- Экран пароля -->
 <div id="step-pass" class="screen-overlay hidden" style="background: var(--bg); z-index: 600;">
   <div style="width: 100%; max-width: 400px; padding: 20px;">
     <div style="text-align: center; margin-bottom: 30px;">
       <div style="font-size: 24px; font-weight: 700; margin-bottom: 8px;">Облачный пароль</div>
-      <div style="font-size: 14px; color: var(--text-sec); line-height: 1.4;">Введите пароль для входа в аккаунт.</div>
+      <div style="font-size: 14px; color: var(--text-sec);">Введите пароль для входа.</div>
     </div>
-
     <input id="inp-login-pass" type="password" placeholder="Пароль" style="width: 100%; padding: 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-sec); color: var(--text); font-size: 16px; outline: none; margin-bottom: 20px;">
-
-    <div style="display: flex; justify-content: flex-end;">
-      <button onclick="verifyPassword()" style="width: 60px; height: 60px; border-radius: 50%; background: var(--accent); color: #fff; border: none; font-size: 24px; cursor: pointer; box-shadow: 0 4px 20px rgba(46, 166, 255, 0.4);">→</button>
-    </div>
+    <button onclick="verifyPassword()" class="tg-btn" style="width: 100%;">Войти</button>
   </div>
 </div>
 
@@ -106,16 +55,13 @@
 <div id="step-reg" class="screen-overlay hidden" style="background: var(--bg); z-index: 600;">
   <div style="width: 100%; max-width: 400px; padding: 20px;">
     <div style="text-align: center; margin-bottom: 20px;">
-      <div style="font-size: 24px; font-weight: 700; margin-bottom: 8px;">Регистрация</div>
-      <div style="font-size: 14px; color: var(--text-sec);">Придумайте имя и пароль</div>
+      <div style="font-size: 24px; font-weight: 700;">Регистрация</div>
     </div>
     <input id="inp-fname" class="tg-input" placeholder="Имя">
     <input id="inp-lname" class="tg-input" placeholder="Фамилия">
     <input id="inp-uname" class="tg-input" placeholder="@username">
     <input id="inp-reg-pass" class="tg-input" type="password" placeholder="Пароль">
-    <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
-      <button onclick="completeRegister()" style="width: 60px; height: 60px; border-radius: 50%; background: var(--accent); color: #fff; border: none; font-size: 24px; cursor: pointer; box-shadow: 0 4px 20px rgba(46, 166, 255, 0.4);">→</button>
-    </div>
+    <button onclick="completeRegister()" class="tg-btn" style="margin-top: 10px;">Создать аккаунт</button>
   </div>
 </div>
 
@@ -124,13 +70,7 @@
   <div class="ios-header">
     <button class="header-action" onclick="openNewChatModal()">Изм.</button>
     <div class="header-brand"><span>MissGram</span></div>
-    <button class="header-action" style="font-size:20px;" onclick="openNewChatModal()">✎</button>
-  </div>
-  <div style="padding: 0 16px 8px;">
-    <div style="background: var(--bg-sec); border-radius: 12px; padding: 8px 12px; display: flex; align-items: center; gap: 8px;">
-      <span style="color: var(--text-sec);">🔍</span>
-      <input id="chat-search" placeholder="Поиск чатов" style="background: none; border: none; color: var(--text); outline: none; width: 100%;" oninput="renderChats()">
-    </div>
+    <button class="header-action" onclick="openNewChatModal()">✎</button>
   </div>
   <div id="chats-list"></div>
 </div>
@@ -138,12 +78,6 @@
 <!-- Контакты -->
 <div id="tab-contacts" class="content hidden">
   <div class="ios-header"><span style="width:40px;"></span><div class="header-brand"><span>Контакты</span></div><button class="header-action" onclick="openNewChatModal()">+</button></div>
-  <div style="padding: 0 16px 8px;">
-    <div style="background: var(--bg-sec); border-radius: 12px; padding: 8px 12px; display: flex; align-items: center; gap: 8px;">
-      <span style="color: var(--text-sec);">🔍</span>
-      <input id="contact-search" placeholder="Поиск" style="background: none; border: none; color: var(--text); outline: none; width: 100%;" oninput="renderContacts()">
-    </div>
-  </div>
   <div id="contacts-list"></div>
 </div>
 
@@ -156,14 +90,13 @@
     <input id="set-fname" class="tg-input" placeholder="Имя">
     <input id="set-lname" class="tg-input" placeholder="Фамилия">
     <input id="set-uname" class="tg-input" placeholder="@username">
-    <input id="set-bio" class="tg-input" placeholder="О себе" style="margin-bottom:10px;">
+    <input id="set-bio" class="tg-input" placeholder="О себе">
     <button class="tg-btn" style="background:var(--bg-hover); color:var(--text);" onclick="openAvatarPicker()">🖼 Выбрать аватарку</button>
   </div>
 
   <div class="ios-group">
     <div style="font-size:12px; color:var(--text-sec); font-weight:600; padding:13px 16px 5px; text-transform:uppercase;">Игры</div>
     <div class="ios-row" onclick="openWheelGame()"><div class="ios-icon" style="background:#f59e0b;">🎰</div><div style="flex:1; font-weight:500;">Колесо Фортуны</div><div style="color:var(--accent); font-weight:600;">500 ⭐</div></div>
-    <div class="ios-row" onclick="openSportsBet()"><div class="ios-icon" style="background:#10b981;">🏆</div><div style="flex:1; font-weight:500;">Ставки на спорт</div><div style="color:var(--text-sec);">›</div></div>
   </div>
 
   <div class="ios-group">
@@ -176,7 +109,6 @@
     <div class="ios-row" onclick="setTheme('light')"><div class="ios-icon" style="background:#f2f4f7; color:#000;">☀️</div><div style="flex:1;">Светлая</div></div>
   </div>
 
-  <!-- Панель разработчика -->
   <div id="dev-panel" class="ios-group hidden" style="border: 1px solid #ef4444;">
     <div style="font-size:12px; color:#ef4444; font-weight:600; padding:13px 16px 5px; text-transform:uppercase;">🛠 Панель разработчика</div>
     <div class="ios-row" onclick="openDevAdminPanel()"><div class="ios-icon" style="background:#ef4444;">👑</div><div style="flex:1;">Управление пользователями</div></div>
@@ -190,48 +122,60 @@
 
 <!-- Профиль -->
 <div id="tab-profile" class="content hidden">
-  <div class="ios-header" style="background: transparent; border: none;">
-    <span style="width:45px;"></span>
-    <div class="header-brand" style="justify-content: center; flex: 1;"><span>Профиль</span></div>
-    <button class="header-action" onclick="switchTab('settings')" style="font-size: 20px;">✎</button>
-  </div>
+  <div class="ios-header"><span style="width:45px;"></span><div class="header-brand"><span>Профиль</span></div><button class="header-action" onclick="switchTab('settings')">Изм.</button></div>
   <div class="prof-hero">
-    <div style="position: relative; width: 110px; height: 110px; margin: 0 auto 12px;">
-      <div class="avatar" id="prof-avatar" style="width:110px; height:110px; font-size:44px; background: #2ea6ff;">U</div>
-      <div style="position: absolute; bottom: 0; right: 0; width: 32px; height: 32px; background: var(--accent); border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 3px solid var(--bg);">📷</div>
-    </div>
-    
+    <div class="avatar" id="prof-avatar" style="width:96px; height:96px; font-size:40px; margin:0 auto 12px;">U</div>
     <div style="font-size:24px; font-weight:700;" id="prof-name">Имя</div>
     <div style="color:var(--accent); font-size:13px; margin-top:4px;" id="prof-status">в сети</div>
+    <div style="color:var(--text-sec); font-size:15px; margin-top:12px;" id="prof-uname">@username</div>
+    <div style="color:var(--text-sec); font-size:15px; margin-top:4px;" id="prof-phone">+888</div>
     
-    <div style="display: flex; justify-content: center; gap: 10px; margin-top: 16px;">
-      <div style="background: var(--bg-sec); border-radius: 20px; padding: 4px 12px; font-size: 13px; display: flex; align-items: center; gap: 6px; border: 1px solid var(--border);">💎 4.8</div>
-      <div style="background: var(--bg-sec); border-radius: 20px; padding: 4px 12px; font-size: 13px; display: flex; align-items: center; gap: 6px; border: 1px solid var(--border);">⭐ <span id="prof-stars">0</span></div>
-    </div>
-
-    <div class="ios-group" style="margin: 20px 16px; padding: 16px; text-align: left;">
-      <div style="font-size: 16px; margin-bottom: 4px;" id="prof-phone">+7 (XXX) XXX-XX-XX</div>
-      <div style="color: var(--text-sec); font-size: 13px;">Телефон</div>
-      
-      <div style="font-size: 16px; margin-top: 12px; margin-bottom: 4px;" id="prof-uname">@username</div>
-      <div style="color: var(--text-sec); font-size: 13px;">Имя пользователя</div>
-    </div>
-
-    <div style="margin-top: 12px; padding: 0 20px;">
-      <div style="font-size: 12px; color: var(--text-sec); text-align: left;">Уровень <span id="prof-level">1</span></div>
-      <div style="width: 100%; height: 6px; background: var(--border); border-radius: 3px; margin-top: 4px; overflow: hidden;">
-        <div id="prof-xp-bar" style="height: 100%; width: 0%; background: var(--accent); transition: width 0.3s;"></div>
+    <div style="padding: 0 16px; margin-top: 20px;">
+      <div class="ios-group" style="margin: 0; padding: 16px; background: linear-gradient(135deg, rgba(88, 166, 255, 0.1), rgba(31, 111, 235, 0.1)); border: 1px solid rgba(88, 166, 255, 0.2);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+          <div style="font-weight: 700; font-size: 16px; color: var(--accent);">💎 Кошелёк</div>
+        </div>
+        <div style="display: flex; gap: 12px;">
+          <div style="flex: 1; background: var(--bg-solid); padding: 12px; border-radius: 14px; text-align: center;"><div style="font-size: 24px; margin-bottom: 4px;">⭐</div><div style="font-weight: 700; font-size: 18px;" id="prof-stars">0</div></div>
+          <div style="flex: 1; background: var(--bg-solid); padding: 12px; border-radius: 14px; text-align: center;"><div style="font-size: 24px; margin-bottom: 4px;">💎</div><div style="font-weight: 700; font-size: 18px;" id="prof-ton">0</div></div>
+        </div>
       </div>
     </div>
   </div>
-  <div style="padding: 12px 16px 2px; font-weight:700; font-size:15px;">🎁 Подарки (<span id="my-gifts-count">0</span>)</div>
+  <div style="padding: 12px 16px 2px; font-weight:700; font-size:15px;">🎁 Подарки</div>
   <div id="my-gifts-grid" class="nft-grid"></div>
 </div>
 
-<!-- Навигация -->
+<!-- ЭКРАН СМАРТФОН (КРИПТО) -->
+<div id="tab-phone" class="content hidden" style="background: #000;">
+  <div style="width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px;">
+    <div style="width: 300px; height: 600px; background: #111; border-radius: 40px; border: 8px solid #333; box-shadow: 0 0 50px rgba(88, 166, 255, 0.2); position: relative; overflow: hidden; padding: 20px; display: flex; flex-direction: column;">
+      <div style="background: #0d1117; border-radius: 20px; flex: 1; padding: 20px; display: flex; flex-direction: column;">
+        <div style="text-align: center; color: #fff; font-size: 18px; font-weight: bold; margin-bottom: 20px;">📱 MissPhone</div>
+        <div style="background: #161b22; border-radius: 16px; padding: 15px; margin-bottom: 20px;">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 10px;"><span style="color: #8b949e;">Баланс:</span><span style="color: #f59e0b; font-weight: bold;" id="phone-stars">0 ⭐</span></div>
+          <div style="display: flex; justify-content: space-between;"><span style="color: #8b949e;">Крипта:</span><span style="color: #58a6ff; font-weight: bold;" id="phone-ton">0 💎</span></div>
+        </div>
+        <div style="background: #161b22; border-radius: 16px; padding: 15px; margin-bottom: 20px;">
+          <div style="color: #fff; font-size: 14px; margin-bottom: 10px;">Обменять Stars на TON</div>
+          <input id="phone-exchange-input" type="number" placeholder="Кол-во Stars" style="width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #30363d; background: #0d1117; color: #fff; outline: none; margin-bottom: 10px;">
+          <button onclick="exchangeStarsPhone()" style="width: 100%; padding: 10px; border-radius: 10px; border: none; background: #58a6ff; color: #fff; font-weight: bold;">Обменять</button>
+        </div>
+        <div style="background: #161b22; border-radius: 16px; padding: 15px; flex: 1; overflow-y: auto;">
+          <div style="color: #fff; font-size: 14px; margin-bottom: 10px;">🏆 Топ по Stars</div>
+          <div id="phone-rating-list" style="font-size: 12px; color: #8b949e;"></div>
+        </div>
+      </div>
+    </div>
+    <button class="tg-btn" style="margin-top: 20px; width: 150px;" onclick="switchTab('chats')">Выйти из телефона</button>
+  </div>
+</div>
+
+<!-- Нижнее меню -->
 <div class="floating-nav">
   <button id="nav-chats" class="nav-pill active" onclick="switchTab('chats')"><span>💬</span><span>Чаты</span></button>
   <button id="nav-contacts" class="nav-pill" onclick="switchTab('contacts')"><span>👥</span><span>Контакты</span></button>
+  <button id="nav-phone" class="nav-pill" onclick="switchTab('phone')"><span>📱</span><span>Смартфон</span></button>
   <button id="nav-settings" class="nav-pill" onclick="switchTab('settings')"><span>⚙️</span><span>Настройки</span></button>
   <button id="nav-profile" class="nav-pill" onclick="switchTab('profile')"><span>👤</span><span>Профиль</span></button>
 </div>
@@ -256,4 +200,4 @@
 
 <script src="script.js"></script>
 </body>
-        </html>
+  </html>
