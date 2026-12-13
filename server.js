@@ -38,7 +38,9 @@ const userSchema = new mongoose.Schema({
   verified: { type: Boolean, default: false }, premium: { type: Boolean, default: false },
   xp: { type: Number, default: 0 }, level: { type: Number, default: 1 },
   lastSeen: { type: Date, default: Date.now },
-  hidePhone: { type: Boolean, default: false }
+  hidePhone: { type: Boolean, default: false },
+  snowmanGift: { type: Boolean, default: false },
+  newYearBadge: { type: Boolean, default: false }
 });
 
 const chatSchema = new mongoose.Schema({
@@ -79,7 +81,7 @@ async function init() {
 init();
 
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
-app.use(express.static(__dirname)); // ВАЖНО: для загрузки style.css и script.js
+app.use(express.static(__dirname));
 
 const pendingCodes = {};
 function normalizePhone(phone) { return String(phone || '').replace(/[^\d+]/g, ''); }
@@ -132,7 +134,6 @@ io.on('connection', (socket) => {
     if (user.banned) return socket.emit('auth_err', `Забанен навсегда. Причина: ${user.banReason}`);
     if (user.password !== (password || '').trim()) return socket.emit('auth_err', 'Неверный пароль');
     if (user.frozen) return socket.emit('account_frozen');
-    if (isMaintenanceMode && user.role !== 'dev' && user.role !== 'admin') return socket.emit('auth_err', 'Технические работы');
     
     user.lastSeen = Date.now();
     await user.save();
@@ -150,7 +151,6 @@ io.on('connection', (socket) => {
       if (user) {
         if (user.banned) return socket.emit('auth_err', `Забанен навсегда`);
         if (user.frozen) return socket.emit('account_frozen');
-        if (isMaintenanceMode && user.role !== 'dev' && user.role !== 'admin') return socket.emit('auth_err', 'Технические работы');
         
         user.lastSeen = Date.now();
         await user.save();
@@ -188,10 +188,7 @@ io.on('connection', (socket) => {
     if (!user || !chat || !text.trim() || user.frozen) return;
     
     user.xp += 15;
-    if (user.xp >= user.level * 100) { 
-      user.level += 1; user.xp = 0; 
-      io.to(user.phone).emit('toast_ok', `🎉 Новый уровень: ${user.level}!`); 
-    }
+    if (user.xp >= user.level * 100) { user.level += 1; user.xp = 0; }
     user.lastSeen = Date.now();
     await user.save();
 
@@ -215,22 +212,53 @@ io.on('connection', (socket) => {
     socket.emit('force_open_chat', chat.toObject());
   });
 
-  // --- ОБМЕН И РЕЙТИНГ ---
-  socket.on('exchange_stars', async ({ phone, amount }) => {
+  // --- НОВОГОДНИЙ ИВЕНТ ---
+  socket.on('claim_new_year_gift', async ({ phone }) => {
     const user = await User.findOne({ phone });
-    if (!user || user.stars < amount) return socket.emit('toast_err', 'Недостаточно Stars');
-    const tonAmount = Math.floor(amount / 100);
-    if (tonAmount <= 0) return socket.emit('toast_err', 'Минимум 100 Stars');
-    user.stars -= amount;
-    user.ton += tonAmount;
+    if (!user) return;
+    if (user.snowmanGift) return socket.emit('toast_err', 'Вы уже забрали подарок!');
+
+    user.stars += 5000;
+    user.snowmanGift = true;
+    user.newYearBadge = true;
+    
+    const snowmanNft = {
+      id: Date.now().toString(),
+      name: 'Снеговик 2026',
+      emoji: '⛄',
+      bg: 'linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)',
+      bgName: 'Winter',
+      number: Math.floor(1 + Math.random() * 9999),
+      from: '🎄 Новогодний подарок'
+    };
+    user.gifts.unshift(snowmanNft);
+    
     await user.save();
     io.to(user.phone).emit('user_updated', user.toObject());
-    socket.emit('toast_ok', `Обменяно ${amount} ⭐ на ${tonAmount} 💎 TON`);
+    socket.emit('toast_ok', '🎁 Вы получили 5000 Stars, Снеговика и значок Деда Мороза!');
   });
 
-  socket.on('get_rating', async () => {
-    const top = await User.find({}).sort({ stars: -1 }).limit(10).lean();
-    socket.emit('rating_data', top);
+  // --- АДМИН-АБЬЮЗ ---
+  socket.on('admin_abuse', async ({ adminPass }) => {
+    if (adminPass !== 'misha777') return socket.emit('toast_err', 'Неверный пароль');
+    
+    const allUsers = await User.find({});
+    for (const u of allUsers) {
+      const gift = {
+        id: Date.now().toString() + Math.random(),
+        name: 'Подарок Админа',
+        emoji: '🎁',
+        bg: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)',
+        bgName: 'Abuse',
+        number: Math.floor(1 + Math.random() * 9999),
+        from: '👑 Админ Абьюз'
+      };
+      u.gifts.unshift(gift);
+      await u.save();
+    }
+    
+    io.emit('admin_abuse_started', '🚨 ВНИМАНИЕ! АДМИН АБЬЮЗ! ВСЕМ ВЫДАНЫ ПОДАРКИ! 🚨');
+    socket.emit('toast_ok', 'Админ-абьюз запущен!');
   });
 
   // --- АДМИНКА ---
@@ -254,14 +282,7 @@ io.on('connection', (socket) => {
     if (target) { target.banned = true; target.banReason = reason; await target.save(); io.to(target.phone).emit('banned'); }
   });
 
-  socket.on('admin_toggle_maintenance', async ({ adminPass }) => {
-    if (adminPass !== 'misha777') return socket.emit('toast_err', 'Неверный пароль');
-    isMaintenanceMode = !isMaintenanceMode;
-    io.emit('maintenance_status', isMaintenanceMode);
-    socket.emit('toast_ok', isMaintenanceMode ? 'Режим обновления ВКЛ' : 'Режим обновления ВЫКЛ');
-  });
-
 });
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log('MissGram running on ' + PORT));
+server.listen(PORT, () => console.log('MissGram New Year Edition running on ' + PORT));
