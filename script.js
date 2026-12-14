@@ -5,6 +5,13 @@ let allUsers = [];
 let activeChat = null;
 let tempPhone = '';
 
+const SHOP_ITEMS = [
+  { name: 'Снеговик', emoji: '⛄', price: 500, image: 'https://i.postimg.cc/rpk4HBqF/fb3384b6cb5396e267b6825d56db62f0.jpg' },
+  { name: 'Ёлка', emoji: '🎄', price: 1000, image: 'https://i.postimg.cc/NjTTpsvg/9b652fe11b2ccf7521b93408c0f85457.jpg' },
+  { name: 'Подарок', emoji: '🎁', price: 2000, image: 'https://i.postimg.cc/RZffXSxN/9fb22e6864d97e911556cdab466903a3.jpg' },
+  { name: 'Дед Мороз', emoji: '🎅', price: 5000, image: 'https://i.postimg.cc/43gc0DXf/a9399d55b3dc77b7435cf5abaae8fb33.jpg' }
+];
+
 function el(tag, cls, text) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -19,7 +26,6 @@ function toast(msg) {
   setTimeout(() => t.classList.remove('show'), 3500);
 }
 
-// --- АВТОРИЗАЦИЯ ---
 function requestCode() {
   const countryCode = document.getElementById('country-code').value;
   const rawPhone = document.getElementById('inp-phone').value.trim();
@@ -36,8 +42,7 @@ socket.on('code_sent', ({ phone, demoCode }) => {
 });
 
 function verifyCode() {
-  const code = document.getElementById('inp-code').value;
-  socket.emit('verify_code', { phone: tempPhone, code: code, deviceId: navigator.userAgent });
+  socket.emit('verify_code', { phone: tempPhone, code: document.getElementById('inp-code').value, deviceId: navigator.userAgent });
 }
 
 socket.on('need_register', ({ phone }) => {
@@ -61,7 +66,6 @@ socket.on('auth_err', (msg) => toast('⚠️ ' + msg));
 socket.on('toast_err', (msg) => toast('⚠️ ' + msg));
 socket.on('toast_ok', (msg) => toast(msg));
 socket.on('account_frozen', () => toast('❄️ Аккаунт заморожен'));
-socket.on('banned', () => { toast('Аккаунт заблокирован'); setTimeout(() => location.reload(), 2000); });
 
 socket.on('auth_ok', ({ user, chats, users }) => {
   currentUser = user;
@@ -69,12 +73,10 @@ socket.on('auth_ok', ({ user, chats, users }) => {
   allUsers = users;
   localStorage.setItem('missgram_phone', user.phone);
   document.cookie = `missgram_phone=${user.phone}; max-age=${365*24*60*60}; path=/; SameSite=Lax`;
-  
   document.getElementById('auth-screen').classList.add('hidden');
   document.getElementById('step-code').classList.add('hidden');
   document.getElementById('step-pass').classList.add('hidden');
   document.getElementById('step-reg').classList.add('hidden');
-  
   switchTab('chats');
   updateUI();
 });
@@ -82,10 +84,8 @@ socket.on('auth_ok', ({ user, chats, users }) => {
 socket.on('user_updated', (user) => { currentUser = user; updateUI(); });
 socket.on('users_updated', (users) => { allUsers = users; renderContacts(); });
 
-// --- ОТРИСОВКА ПРОФИЛЯ ---
 function updateUI() {
   if (!currentUser) return;
-  
   const avatarEl = document.getElementById('prof-avatar');
   if (currentUser.avatar) {
     avatarEl.style.backgroundImage = `url(${currentUser.avatar})`;
@@ -94,27 +94,15 @@ function updateUI() {
     avatarEl.style.backgroundImage = 'none';
     avatarEl.textContent = (currentUser.firstName || 'U').charAt(0).toUpperCase();
   }
-
   document.getElementById('prof-name').textContent = `${currentUser.firstName} ${currentUser.lastName || ''}`.trim();
   document.getElementById('prof-uname').textContent = '@' + currentUser.username;
   document.getElementById('prof-phone').textContent = currentUser.hidePhone ? 'Номер скрыт' : currentUser.phone;
   document.getElementById('prof-stars').textContent = currentUser.stars;
   document.getElementById('prof-ton').textContent = currentUser.ton;
   
-  // Новогодний значок
-  const newYearBadge = document.getElementById('prof-newyear-badge');
-  if (currentUser.newYearBadge) newYearBadge.classList.remove('hidden');
-  else newYearBadge.classList.add('hidden');
-
-  // Переключатель номера
-  const toggle = document.getElementById('set-phone-toggle');
-  if (toggle) toggle.textContent = currentUser.hidePhone ? '🔒' : '🔓';
-
-  // Настройки профиля
-  document.getElementById('set-fname').value = currentUser.firstName;
-  document.getElementById('set-lname').value = currentUser.lastName || '';
-  document.getElementById('set-uname').value = currentUser.username;
-  document.getElementById('set-bio').value = currentUser.bio || '';
+  const badge = document.getElementById('prof-newyear-badge');
+  if (currentUser.newYearBadge) badge.classList.remove('hidden');
+  else badge.classList.add('hidden');
 
   renderChats();
   renderContacts();
@@ -140,7 +128,6 @@ function saveProfile() {
   toast('Профиль обновлен');
 }
 
-// Скрытие номера
 function togglePhoneVisibility() {
   if (!currentUser) return;
   currentUser.hidePhone = !currentUser.hidePhone;
@@ -148,7 +135,6 @@ function togglePhoneVisibility() {
   toast(currentUser.hidePhone ? 'Номер скрыт' : 'Номер виден всем');
 }
 
-// --- ЧАТЫ ---
 function renderChats() {
   const list = document.getElementById('chats-list');
   list.innerHTML = '';
@@ -216,138 +202,58 @@ function sendMessage() {
   inp.value = '';
 }
 
-// --- НОВОГОДНИЙ ИВЕНТ ---
-function claimNewYearGift() {
-  socket.emit('claim_new_year_gift', { phone: currentUser.phone });
+function claimBattlePass() {
+  socket.emit('claim_battle_pass', { phone: currentUser.phone });
 }
 
-socket.on('admin_abuse_started', (msg) => {
-  toast(msg);
-  document.body.classList.add('new-year');
-  setTimeout(() => document.body.classList.remove('new-year'), 10000);
-});
+function openShop() {
+  const h = el('div', '', '🛒 Магазин NFT');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px;';
+  const list = el('div');
+  list.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 10px;';
+  
+  SHOP_ITEMS.forEach(item => {
+    const card = el('div');
+    card.style.cssText = 'background: var(--bg-sec); border-radius: 16px; padding: 12px; text-align: center; cursor: pointer; border: 1px solid var(--border);';
+    card.innerHTML = `<div style="font-size: 40px;">${item.emoji}</div><div style="font-size: 12px; margin-top: 5px;">${item.name}</div><div style="color: var(--accent); font-weight: bold; margin-top: 5px;">${item.price} ⭐</div>`;
+    card.onclick = () => {
+      socket.emit('buy_nft', { phone: currentUser.phone, itemName: item.name, itemEmoji: item.emoji, itemPrice: item.price, itemImage: item.image });
+      closeModal();
+    };
+    list.appendChild(card);
+  });
+  showModal([h, list]);
+}
 
-// --- ИГРЫ ---
 function openWheelGame() {
   const h = el('div', '', '🎰 Колесо Фортуны');
   h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
-  const sub = el('div', '', 'Стоимость спина: 500 ⭐');
-  sub.style.cssText = 'font-size:14px; color:var(--text-sec); margin-bottom:20px; text-align:center;';
-
-  const wheelWrap = el('div');
-  wheelWrap.id = 'fortune-wheel';
-  wheelWrap.style.cssText = 'width: 200px; height: 200px; margin: 0 auto 20px; border-radius: 50%; border: 8px solid var(--accent); background: conic-gradient(#2ea6ff 0deg 45deg, #1d4ed8 45deg 90deg, #10b981 90deg 135deg, #ef4444 135deg 180deg, #f59e0b 180deg 225deg, #8b5cf6 225deg 270deg, #ec4899 270deg 315deg, #14b8a6 315deg 360deg); transition: transform 4s cubic-bezier(0.2, 0.8, 0.2, 1);';
-  
   const btn = el('button', 'tg-btn', 'Крутить за 500 ⭐');
-  btn.onclick = () => {
-    if (currentUser.stars < 500) return toast('Недостаточно Stars!');
-    btn.disabled = true; btn.textContent = 'Крутим...';
-    wheelWrap.style.transform = `rotate(${360 * 5 + Math.random() * 360}deg)`;
-    socket.emit('spin_wheel', { playerPhone: currentUser.phone });
-  };
-
-  showModal([h, sub, wheelWrap, btn]);
+  btn.onclick = () => { socket.emit('spin_wheel', { playerPhone: currentUser.phone }); closeModal(); };
+  showModal([h, btn]);
 }
 
-socket.on('wheel_result', () => {
-  setTimeout(() => {
-    const btn = document.querySelector('.modal-card button');
-    if (btn) { btn.disabled = false; btn.textContent = 'Крутить за 500 ⭐'; }
-  }, 4000);
-});
-
 function openSportsBet() {
-  const h = el('div', '', '🏆 Ставки на спорт');
+  const h = el('div', '', '🏆 Ставки');
   h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px;';
-  const btn1 = el('button', 'tg-btn', '⚽ Реал - Барселона (х2)');
-  btn1.style.marginBottom = '10px';
-  btn1.onclick = () => {
-    const amount = prompt('Сумма ставки?');
+  const btn = el('button', 'tg-btn', 'Реал - Барса (х2)');
+  btn.onclick = () => { 
+    const amount = prompt('Сумма:');
     if (amount) socket.emit('place_bet', { playerPhone: currentUser.phone, amount: Number(amount), match: 'Реал-Барса', coef: 2.0 });
     closeModal();
   };
-  showModal([h, btn1]);
+  showModal([h, btn]);
 }
 
-// --- АДМИНКА ---
 function openAdminModal() {
   const pass = prompt('Введите пароль администратора:');
   if (pass !== 'misha777') return toast('Неверный пароль');
-  
   const h = el('div', '', '👑 Админ-панель');
   h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
-  
-  const select = el('select', 'tg-input');
-  select.innerHTML = '<option value="">Выберите пользователя...</option>';
-  allUsers.forEach(u => {
-    select.innerHTML += `<option value="${u.username}">${u.firstName} (@${u.username})</option>`;
-  });
-
-  const actions = el('div');
-  actions.style.cssText = 'display: flex; flex-direction: column; gap: 8px; margin-top: 15px;';
-  
-  const btnBan = el('button', 'tg-btn', '🚫 Забанить');
-  btnBan.style.background = '#ef4444';
-  btnBan.onclick = () => {
-    const reason = prompt('Причина:');
-    if (reason && select.value) socket.emit('admin_ban', { adminPass: pass, targetUsername: select.value, reason });
-  };
-
-  const btnFreeze = el('button', 'tg-btn', '❄️ Заморозить');
-  btnFreeze.style.background = '#3b82f6';
-  btnFreeze.onclick = () => {
-    if (!select.value) return;
-    socket.emit('admin_freeze', { adminPass: pass, targetUsername: select.value, freeze: true });
-  };
-
-  const btnAbuse = el('button', 'tg-btn', '🚨 Админ-Абьюз');
-  btnAbuse.style.background = '#f59e0b';
-  btnAbuse.onclick = () => {
-    socket.emit('admin_abuse', { adminPass: pass });
-    closeModal();
-  };
-
-  actions.append(btnBan, btnFreeze, btnAbuse);
-  showModal([h, select, actions]);
-}
-
-// --- МОДАЛКИ ---
-function openAvatarPicker() {
-  const h = el('div', '', 'Выберите аватарку');
-  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
-  
-  const grid = el('div');
-  grid.style.cssText = 'display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;';
-  
-  const avatars = [
-    'https://i.postimg.cc/NjTTpsvg/9b652fe11b2ccf7521b93408c0f85457.jpg',
-    'https://i.postimg.cc/RZffXSxN/9fb22e6864d97e911556cdab466903a3.jpg',
-    'https://i.postimg.cc/43gc0DXf/a9399d55b3dc77b7435cf5abaae8fb33.jpg',
-    'https://i.postimg.cc/T3mmCdvY/c07998f6a8d1adec5d9af689d990f25f.jpg',
-    'https://i.postimg.cc/rpk4HBqF/fb3384b6cb5396e267b6825d56db62f0.jpg'
-  ];
-  
-  avatars.forEach(url => {
-    const img = el('img');
-    img.src = url;
-    img.style.cssText = 'width: 80px; height: 80px; border-radius: 50%; object-fit: cover; cursor: pointer; border: 2px solid var(--border);';
-    img.onclick = () => {
-      socket.emit('update_profile', { phone: currentUser.phone, avatar: url });
-      closeModal();
-      toast('Аватарка обновлена!');
-    };
-    grid.appendChild(img);
-  });
-  
-  showModal([h, grid]);
-}
-
-function openMarket() {
-  const h = el('div', '', '🛒 Рынок NFT');
-  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px;';
-  const list = el('div');
-  list.innerHTML = '<div style="color:var(--text-sec)">Рынок временно пуст</div>';
-  showModal([h, list]);
+  const btn = el('button', 'tg-btn', '🚨 Админ-Абьюз');
+  btn.style.background = '#ef4444';
+  btn.onclick = () => { socket.emit('admin_abuse', { adminPass: pass }); closeModal(); };
+  showModal([h, btn]);
 }
 
 function showModal(nodes) {
