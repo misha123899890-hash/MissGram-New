@@ -109,7 +109,7 @@ function updateUI() {
 }
 
 function switchTab(tab) {
-  const tabs = ['chats', 'contacts', 'settings', 'profile', 'phone'];
+  const tabs = ['chats', 'contacts', 'settings', 'profile'];
   tabs.forEach(t => {
     document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
     document.getElementById('nav-' + t).classList.toggle('active', t === tab);
@@ -202,27 +202,50 @@ function sendMessage() {
   inp.value = '';
 }
 
-function claimBattlePass() {
-  socket.emit('claim_battle_pass', { phone: currentUser.phone });
+// --- ИГРЫ ---
+function openBattlePass() {
+  const h = el('div', '', '🎁 Батл Пасс');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
+  const sub = el('div', '', 'Заберите ежедневную награду!');
+  sub.style.cssText = 'font-size:14px; color:var(--text-sec); margin-bottom:20px; text-align:center;';
+  
+  const btnClaim = el('button', 'tg-btn', '🎁 Забрать награду (1000 ⭐)');
+  btnClaim.onclick = () => { socket.emit('claim_battle_pass', { phone: currentUser.phone }); closeModal(); };
+
+  const btnBuy = el('button', 'tg-btn', '💎 Купить Премиум (10 000 ⭐)');
+  btnBuy.style.background = '#8b5cf6';
+  btnBuy.style.marginTop = '10px';
+  btnBuy.onclick = () => { socket.emit('buy_battle_pass', { phone: currentUser.phone, premium: true }); closeModal(); };
+
+  showModal([h, sub, btnClaim, btnBuy]);
 }
 
-function openShop() {
-  const h = el('div', '', '🛒 Магазин NFT');
-  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px;';
-  const list = el('div');
-  list.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 10px;';
+function openGuessNumber() {
+  const h = el('div', '', '🔢 Угадай число');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
+  const sub = el('div', '', 'Загадано число от 1 до 10. Угадай!');
+  sub.style.cssText = 'font-size:14px; color:var(--text-sec); margin-bottom:20px; text-align:center;';
   
-  SHOP_ITEMS.forEach(item => {
-    const card = el('div');
-    card.style.cssText = 'background: var(--bg-sec); border-radius: 16px; padding: 12px; text-align: center; cursor: pointer; border: 1px solid var(--border);';
-    card.innerHTML = `<div style="font-size: 40px;">${item.emoji}</div><div style="font-size: 12px; margin-top: 5px;">${item.name}</div><div style="color: var(--accent); font-weight: bold; margin-top: 5px;">${item.price} ⭐</div>`;
-    card.onclick = () => {
-      socket.emit('buy_nft', { phone: currentUser.phone, itemName: item.name, itemEmoji: item.emoji, itemPrice: item.price, itemImage: item.image });
-      closeModal();
-    };
-    list.appendChild(card);
-  });
-  showModal([h, list]);
+  const input = el('input', 'tg-input');
+  input.placeholder = 'Ваше число';
+  input.type = 'number';
+
+  const btn = el('button', 'tg-btn', 'Угадать');
+  btn.onclick = () => { socket.emit('guess_number', { phone: currentUser.phone, number: input.value }); closeModal(); };
+
+  showModal([h, sub, input, btn]);
+}
+
+function openContainer() {
+  const h = el('div', '', '📦 Контейнеры');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
+  const sub = el('div', '', 'Открой контейнер за 500 ⭐ и получи NFT!');
+  sub.style.cssText = 'font-size:14px; color:var(--text-sec); margin-bottom:20px; text-align:center;';
+  
+  const btn = el('button', 'tg-btn', '📦 Открыть контейнер (500 ⭐)');
+  btn.onclick = () => { socket.emit('open_container', { phone: currentUser.phone }); closeModal(); };
+
+  showModal([h, sub, btn]);
 }
 
 function openWheelGame() {
@@ -245,15 +268,84 @@ function openSportsBet() {
   showModal([h, btn]);
 }
 
+function openShop() {
+  const h = el('div', '', '🛒 Магазин NFT');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px;';
+  const list = el('div');
+  list.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 10px;';
+  
+  SHOP_ITEMS.forEach(item => {
+    const card = el('div');
+    card.style.cssText = 'background: var(--bg-sec); border-radius: 16px; padding: 12px; text-align: center; cursor: pointer; border: 1px solid var(--border);';
+    card.innerHTML = `<div style="font-size: 40px;">${item.emoji}</div><div style="font-size: 12px; margin-top: 5px;">${item.name}</div><div style="color: var(--accent); font-weight: bold; margin-top: 5px;">${item.price} ⭐</div>`;
+    card.onclick = () => {
+      socket.emit('buy_nft', { phone: currentUser.phone, itemName: item.name, itemEmoji: item.emoji, itemPrice: item.price, itemImage: item.image });
+      closeModal();
+    };
+    list.appendChild(card);
+  });
+  showModal([h, list]);
+}
+
+// --- АДМИНКА ---
 function openAdminModal() {
   const pass = prompt('Введите пароль администратора:');
   if (pass !== 'misha777') return toast('Неверный пароль');
+  
   const h = el('div', '', '👑 Админ-панель');
   h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
-  const btn = el('button', 'tg-btn', '🚨 Админ-Абьюз');
-  btn.style.background = '#ef4444';
-  btn.onclick = () => { socket.emit('admin_abuse', { adminPass: pass }); closeModal(); };
-  showModal([h, btn]);
+  
+  const select = el('select', 'tg-input');
+  select.innerHTML = '<option value="">Выберите пользователя...</option>';
+  allUsers.forEach(u => {
+    select.innerHTML += `<option value="${u.username}">${u.firstName} (@${u.username})</option>`;
+  });
+
+  const actions = el('div');
+  actions.style.cssText = 'display: flex; flex-direction: column; gap: 8px; margin-top: 15px;';
+  
+  const inputStars = el('input', 'tg-input');
+  inputStars.placeholder = 'Сколько Stars выдать?';
+  inputStars.type = 'number';
+
+  const inputTon = el('input', 'tg-input');
+  inputTon.placeholder = 'Сколько TON выдать?';
+  inputTon.type = 'number';
+
+  const btnGive = el('button', 'tg-btn', '💰 Выдать Stars и TON');
+  btnGive.style.background = '#2ea6ff';
+  btnGive.onclick = () => {
+    if (!select.value) return toast('Выберите пользователя');
+    socket.emit('admin_give', { adminPass: pass, targetUsername: select.value, stars: Number(inputStars.value) || 0, ton: Number(inputTon.value) || 0 });
+    toast('Начислено!');
+  };
+
+  const btnFreeze = el('button', 'tg-btn', '❄️ Заморозить / Разморозить');
+  btnFreeze.style.background = '#3b82f6';
+  btnFreeze.onclick = () => {
+    if (!select.value) return toast('Выберите пользователя');
+    const freeze = confirm('Нажмите ОК для заморозки, Отмена — разморозить');
+    socket.emit('admin_freeze', { adminPass: pass, targetUsername: select.value, freeze });
+  };
+
+  const btnBan = el('button', 'tg-btn', '🚫 Забанить навсегда');
+  btnBan.style.background = '#ef4444';
+  btnBan.onclick = () => {
+    if (!select.value) return toast('Выберите пользователя');
+    const reason = prompt('Причина бана:');
+    if (reason) socket.emit('admin_ban', { adminPass: pass, targetUsername: select.value, reason });
+  };
+
+  const btnAbuse = el('button', 'tg-btn', '🚨 Админ-Абьюз (всем NFT)');
+  btnAbuse.style.background = '#f59e0b';
+  btnAbuse.onclick = () => { socket.emit('admin_abuse', { adminPass: pass }); closeModal(); };
+
+  const btnMaint = el('button', 'tg-btn', '🛠 Режим обновления (Вкл/Выкл)');
+  btnMaint.style.background = '#8b5cf6';
+  btnMaint.onclick = () => { socket.emit('admin_toggle_maintenance', { adminPass: pass }); };
+
+  actions.append(select, inputStars, inputTon, btnGive, btnFreeze, btnBan, btnAbuse, btnMaint);
+  showModal([h, actions]);
 }
 
 function showModal(nodes) {
