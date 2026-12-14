@@ -19,10 +19,10 @@ mongoose.connection.on('disconnected', () => {
   setTimeout(() => mongoose.connect(process.env.MONGODB_URI), 3000);
 });
 
-// Схемы
+// --- СХЕМЫ ---
 const giftItemSchema = new mongoose.Schema({
   id: String, name: String, emoji: String, bg: String, bgName: String, number: Number, from: String,
-  price: { type: Number, default: 0 }, currency: { type: String, default: 'stars' }
+  image: String
 }, { _id: false });
 
 const userSchema = new mongoose.Schema({
@@ -34,14 +34,17 @@ const userSchema = new mongoose.Schema({
   stars: { type: Number, default: 500 }, ton: { type: Number, default: 0 },
   gifts: { type: [giftItemSchema], default: [] },
   frozen: { type: Boolean, default: false }, banned: { type: Boolean, default: false }, banReason: { type: String, default: '' },
-  avatar: { type: String, default: '' }, role: { type: String, default: 'user' },
+  avatar: { type: String, default: '' }, avatarColor: { type: String, default: '#7c3aed' },
+  role: { type: String, default: 'user' },
   verified: { type: Boolean, default: false }, premium: { type: Boolean, default: false },
   xp: { type: Number, default: 0 }, level: { type: Number, default: 1 },
   lastSeen: { type: Date, default: Date.now },
   hidePhone: { type: Boolean, default: false },
   snowmanGift: { type: Boolean, default: false },
   newYearBadge: { type: Boolean, default: false },
-  battlePassClaimed: { type: Boolean, default: false }
+  battlePassPremium: { type: Boolean, default: false },
+  battlePassClaimed: { type: Boolean, default: false },
+  battlePassPremiumClaimed: { type: Boolean, default: false }
 });
 
 const chatSchema = new mongoose.Schema({
@@ -62,11 +65,12 @@ const User = mongoose.model('User', userSchema);
 const Chat = mongoose.model('Chat', chatSchema);
 const Message = mongoose.model('Message', messageSchema);
 
-const SHOP_ITEMS = [
-  { name: 'Снеговик', emoji: '⛄', price: 500, image: 'https://i.postimg.cc/rpk4HBqF/fb3384b6cb5396e267b6825d56db62f0.jpg' },
-  { name: 'Ёлка', emoji: '🎄', price: 1000, image: 'https://i.postimg.cc/NjTTpsvg/9b652fe11b2ccf7521b93408c0f85457.jpg' },
-  { name: 'Подарок', emoji: '🎁', price: 2000, image: 'https://i.postimg.cc/RZffXSxN/9fb22e6864d97e911556cdab466903a3.jpg' },
-  { name: 'Дед Мороз', emoji: '🎅', price: 5000, image: 'https://i.postimg.cc/43gc0DXf/a9399d55b3dc77b7435cf5abaae8fb33.jpg' }
+// --- НОВОГОДНИЕ NFT ---
+const NEW_YEAR_NFT = [
+  { name: 'Снеговик 2027', emoji: '⛄', price: 500, image: 'https://i.postimg.cc/rpk4HBqF/fb3384b6cb5396e267b6825d56db62f0.jpg' },
+  { name: 'Ёлка 2027', emoji: '🎄', price: 1000, image: 'https://i.postimg.cc/NjTTpsvg/9b652fe11b2ccf7521b93408c0f85457.jpg' },
+  { name: 'Подарок 2027', emoji: '🎁', price: 2000, image: 'https://i.postimg.cc/RZffXSxN/9fb22e6864d97e911556cdab466903a3.jpg' },
+  { name: 'Дед Мороз 2027', emoji: '🎅', price: 5000, image: 'https://i.postimg.cc/43gc0DXf/a9399d55b3dc77b7435cf5abaae8fb33.jpg' }
 ];
 
 async function init() {
@@ -82,10 +86,11 @@ app.use(express.static(__dirname));
 const pendingCodes = {};
 function normalizePhone(phone) { return String(phone || '').replace(/[^\d+]/g, ''); }
 async function getUserChats(phone) { return await Chat.find({ $or: [{ type: { $in: ['global', 'group', 'channel'] } }, { participants: phone }] }).sort({ updatedAt: -1 }).lean(); }
-async function publicUsers() { return await User.find({}, 'phone firstName lastName username gifts bio frozen banned role avatar verified premium lastSeen level').lean(); }
+async function publicUsers() { return await User.find({}, 'phone firstName lastName username gifts bio frozen banned role avatar avatarColor verified premium lastSeen level').lean(); }
 
 io.on('connection', (socket) => {
-  // АВТОРИЗАЦИЯ
+
+  // --- АВТОРИЗАЦИЯ ---
   socket.on('request_code', ({ phone }) => {
     const cleanPhone = normalizePhone(phone);
     if (cleanPhone.length < 5) return socket.emit('auth_err', 'Введите корректный номер');
@@ -167,7 +172,7 @@ io.on('connection', (socket) => {
     } catch (e) { socket.emit('auth_err', 'Ошибка'); }
   });
 
-  // ЧАТЫ
+  // --- ЧАТЫ ---
   socket.on('load_messages', async ({ chatId }) => {
     const msgs = await Message.find({ chatId }).sort({ _id: -1 }).limit(100).lean();
     socket.emit('chat_messages', { chatId, messages: msgs.reverse() });
@@ -201,7 +206,7 @@ io.on('connection', (socket) => {
     socket.emit('force_open_chat', chat.toObject());
   });
 
-  // МАГАЗИН NFT
+  // --- МАГАЗИН NFT ---
   socket.on('buy_nft', async ({ phone, itemName, itemEmoji, itemPrice, itemImage }) => {
     const user = await User.findOne({ phone });
     if (!user || user.stars < itemPrice) return socket.emit('toast_err', 'Недостаточно Stars');
@@ -217,24 +222,69 @@ io.on('connection', (socket) => {
     socket.emit('toast_ok', `Куплено: ${itemName}`);
   });
 
-  // БАТЛ ПАСС
+  // --- БАТЛ ПАСС ---
+  socket.on('buy_battle_pass', async ({ phone, premium }) => {
+    const user = await User.findOne({ phone });
+    if (!user) return;
+    if (premium) {
+      if (user.stars < 10000) return socket.emit('toast_err', 'Недостаточно Stars (нужно 10000)');
+      user.stars -= 10000;
+      user.battlePassPremium = true;
+    }
+    await user.save();
+    io.to(user.phone).emit('user_updated', user.toObject());
+    socket.emit('toast_ok', premium ? 'Премиум Батл Пасс куплен!' : 'Батл Пасс куплен!');
+  });
+
   socket.on('claim_battle_pass', async ({ phone }) => {
     const user = await User.findOne({ phone });
     if (!user) return;
     if (user.battlePassClaimed) return socket.emit('toast_err', 'Вы уже забрали награду сегодня!');
-    user.stars += 1000;
+    user.stars += user.battlePassPremium ? 2000 : 1000;
     user.battlePassClaimed = true;
     await user.save();
     io.to(user.phone).emit('user_updated', user.toObject());
-    socket.emit('toast_ok', '🎁 Вы получили 1000 Stars за вход!');
+    socket.emit('toast_ok', `🎁 Вы получили ${user.battlePassPremium ? 2000 : 1000} Stars за вход!`);
   });
 
-  // АДМИНКА
+  // --- УГАДАЙ ЧИСЛО ---
+  socket.on('guess_number', async ({ phone, number }) => {
+    const user = await User.findOne({ phone });
+    if (!user) return;
+    const secret = Math.floor(Math.random() * 10) + 1;
+    if (Number(number) === secret) {
+      user.stars += 100;
+      await user.save();
+      io.to(user.phone).emit('user_updated', user.toObject());
+      socket.emit('toast_ok', `🎉 Угадал! Это было ${secret}. +100 Stars`);
+    } else {
+      socket.emit('toast_err', `😔 Не угадал. Было ${secret}`);
+    }
+  });
+
+  // --- КОНТЕЙНЕРЫ ---
+  socket.on('open_container', async ({ phone }) => {
+    const user = await User.findOne({ phone });
+    if (!user || user.stars < 500) return socket.emit('toast_err', 'Недостаточно Stars (нужно 500)');
+    user.stars -= 500;
+    const nft = NEW_YEAR_NFT[Math.floor(Math.random() * NEW_YEAR_NFT.length)];
+    const gift = {
+      id: Date.now().toString(), name: nft.name, emoji: nft.emoji,
+      bg: 'linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)', bgName: 'Winter',
+      image: nft.image, number: Math.floor(1 + Math.random() * 9999), from: 'Контейнер'
+    };
+    user.gifts.unshift(gift);
+    await user.save();
+    io.to(user.phone).emit('user_updated', user.toObject());
+    socket.emit('toast_ok', `🎁 Вы выиграли: ${nft.name}!`);
+  });
+
+  // --- АДМИНКА ---
   socket.on('admin_check', (p) => { if (p === 'misha777') socket.emit('admin_ok'); else socket.emit('toast_err', 'Неверный пароль'); });
-  socket.on('admin_give', async ({ adminPass, targetUsername, stars }) => {
+  socket.on('admin_give', async ({ adminPass, targetUsername, stars, ton }) => {
     if (adminPass !== 'misha777') return;
     const target = await User.findOne({ username: new RegExp(`^${targetUsername.replace(/^@/, '')}$`, 'i') });
-    if (target) { target.stars += (Number(stars)||0); await target.save(); io.to(target.phone).emit('user_updated', target.toObject()); }
+    if (target) { target.stars += (Number(stars)||0); target.ton += (Number(ton)||0); await target.save(); io.to(target.phone).emit('user_updated', target.toObject()); }
   });
   socket.on('admin_freeze', async ({ adminPass, targetUsername, freeze }) => {
     if (adminPass !== 'misha777') return;
@@ -246,13 +296,28 @@ io.on('connection', (socket) => {
     const target = await User.findOne({ username: new RegExp(`^${targetUsername.replace(/^@/, '')}$`, 'i') });
     if (target) { target.banned = true; target.banReason = reason; await target.save(); io.to(target.phone).emit('banned'); }
   });
+  socket.on('admin_abuse', async ({ adminPass }) => {
+    if (adminPass !== 'misha777') return socket.emit('toast_err', 'Неверный пароль');
+    const allUsers = await User.find({});
+    for (const u of allUsers) {
+      const gift = {
+        id: Date.now().toString() + Math.random(), name: 'Подарок Админа', emoji: '🎁',
+        bg: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)', bgName: 'Abuse', number: Math.floor(1 + Math.random() * 9999), from: '👑 Админ Абьюз'
+      };
+      u.gifts.unshift(gift);
+      await u.save();
+    }
+    io.emit('admin_abuse_started', '🚨 ВНИМАНИЕ! АДМИН АБЬЮЗ! ВСЕМ ВЫДАНЫ ПОДАРКИ! 🚨');
+    socket.emit('toast_ok', 'Админ-абьюз запущен!');
+  });
   socket.on('admin_toggle_maintenance', async ({ adminPass }) => {
     if (adminPass !== 'misha777') return socket.emit('toast_err', 'Неверный пароль');
     isMaintenanceMode = !isMaintenanceMode;
     io.emit('maintenance_status', isMaintenanceMode);
     socket.emit('toast_ok', isMaintenanceMode ? 'Режим обновления ВКЛ' : 'Режим обновления ВЫКЛ');
   });
+
 });
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log('MissGram running on ' + PORT));
+server.listen(PORT, () => console.log('MissGram New Year 2027 running on ' + PORT));
