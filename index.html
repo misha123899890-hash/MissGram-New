@@ -18,21 +18,14 @@
       <div style="font-size: 14px; color: var(--text-sec);">Выберите страну и введите номер.</div>
     </div>
 
-    <select id="country-code" class="tg-input" style="margin-bottom: 10px; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;utf8,<svg fill=\"white\" height=\"24\" viewBox=\"0 0 24 24\" width=\"24\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M7 10l5 5 5-5z\"/></svg>'); background-repeat: no-repeat; background-position: right 10px center;">
+    <select id="country-code" class="tg-input" style="margin-bottom: 10px;">
+      <option value="+4">🇲🇸 MissGram (+4)</option>
       <option value="+7">🇷🇺 Россия (+7)</option>
-      <option value="+7">🇰🇿 Казахстан (+7)</option>
       <option value="+1">🇺🇸 США (+1)</option>
       <option value="+44">🇬🇧 Великобритания (+44)</option>
-      <option value="+49">🇩🇪 Германия (+49)</option>
-      <option value="+33">🇫🇷 Франция (+33)</option>
-      <option value="+380">🇺🇦 Украина (+380)</option>
-      <option value="+375">🇧🇾 Беларусь (+375)</option>
-      <option value="+998">🇺🇿 Узбекистан (+998)</option>
-      <option value="+996">🇰🇬 Кыргызстан (+996)</option>
     </select>
 
     <input id="inp-phone" class="tg-input" type="tel" placeholder="000 000 00 00" style="margin-bottom: 16px;">
-    
     <button onclick="requestCode()" class="tg-btn" style="width: 100%;">Продолжить</button>
   </div>
 </div>
@@ -54,7 +47,6 @@
   <div style="width: 100%; max-width: 400px; padding: 20px;">
     <div style="text-align: center; margin-bottom: 30px;">
       <div style="font-size: 24px; font-weight: 700; margin-bottom: 8px;">Облачный пароль</div>
-      <div style="font-size: 14px; color: var(--text-sec);">Введите пароль для входа.</div>
     </div>
     <input id="inp-login-pass" type="password" placeholder="Пароль" class="tg-input">
     <button onclick="verifyPassword()" class="tg-btn" style="width: 100%;">Войти</button>
@@ -107,44 +99,39 @@
   <div class="ios-group">
     <div style="font-size:12px; color:var(--text-sec); font-weight:600; padding:13px 16px 5px; text-transform:uppercase;">Приватность</div>
     <div class="ios-row" onclick="togglePhoneVisibility()">
-      <div class="ios-icon" style="background:#ef4444;">🔒</div>
+      <div class="ios-icon">🔒</div>
       <div style="flex:1;">Скрыть номер телефона</div>
       <div style="font-size:18px;" id="set-phone-toggle">🔓</div>
     </div>
   </div>
 
   <div class="ios-group">
-    <div style="font-size:12px; color:var(--text-sec); font-weight:600; padding:13px 16px 5px; text-transform:uppercase;">Ивенты</div>
-    <div class="ios-row" onclick="claimNewYearGift()" style="border-color: rgba(251, 191, 36, 0.3);">
-      <div class="ios-icon" style="background: #fbbf24;">🎁</div>
-      <div style="flex:1; font-weight:500;">Новогодний подарок</div>
-      <div style="color:var(--accent); font-weight:600;">+5000 ⭐</div>
+    <div style="font-size:12px; color:var(--text-sec); font-weight:600; padding:13px 16px 5px; text-transform:uppercase;">Ивенты и Игры</div>
+    <div class="ios-row" onclick="claimBattlePass()">
+      <div class="ios-icon">🎁</div>
+      <div style="flex:1; font-weight:500;">Батл Пасс (Ежедневно)</div>
+      <div style="color:var(--accent); font-weight:600;">+1000 ⭐</div>
     </div>
+    <div class="ios-row" onclick="openWheelGame()"><div class="ios-icon">🎰</div><div style="flex:1; font-weight:500;">Колесо Фортуны</div></div>
+    <div class="ios-row" onclick="openSportsBet()"><div class="ios-icon">🏆</div><div style="flex:1; font-weight:500;">Ставки</div></div>
   </div>
 
   <div class="ios-group">
-    <div style="font-size:12px; color:var(--text-sec); font-weight:600; padding:13px 16px 5px; text-transform:uppercase;">Игры</div>
-    <div class="ios-row" onclick="openWheelGame()"><div class="ios-icon" style="background:#f59e0b;">🎰</div><div style="flex:1; font-weight:500;">Колесо Фортуны</div></div>
-    <div class="ios-row" onclick="openSportsBet()"><div class="ios-icon" style="background:#10b981;">🏆</div><div style="flex:1; font-weight:500;">Ставки</div></div>
+    <div class="ios-row" onclick="openShop()"><div class="ios-icon">🛒</div><div style="flex:1; font-weight:500;">Магазин NFT</div></div>
   </div>
 
   <div class="ios-group">
-    <div class="ios-row" onclick="openMarket()"><div class="ios-icon" style="background:#8b5cf6;">🛒</div><div style="flex:1; font-weight:500;">Рынок NFT</div></div>
-  </div>
-
-  <!-- Админка -->
-  <div class="ios-group">
-    <div class="ios-row" onclick="openAdminModal()"><div class="ios-icon" style="background:#ef4444;">👑</div><div style="flex:1; font-weight:500;">Админ-панель</div></div>
+    <div class="ios-row" onclick="openAdminModal()"><div class="ios-icon">👑</div><div style="flex:1; font-weight:500;">Админ-панель</div></div>
   </div>
 
   <div class="ios-group">
     <div style="font-size:12px; color:var(--text-sec); font-weight:600; padding:13px 16px 5px; text-transform:uppercase;">Темы</div>
-    <div class="ios-row" onclick="setTheme('dark')"><div class="ios-icon" style="background:#1c1c1e;">🌙</div><div style="flex:1;">Тёмная</div></div>
-    <div class="ios-row" onclick="setTheme('light')"><div class="ios-icon" style="background:#f2f4f7; color:#000;">☀️</div><div style="flex:1;">Светлая</div></div>
+    <div class="ios-row" onclick="setTheme('dark')"><div class="ios-icon">🌙</div><div style="flex:1;">Тёмная</div></div>
+    <div class="ios-row" onclick="setTheme('light')"><div class="ios-icon">☀️</div><div style="flex:1;">Светлая</div></div>
   </div>
 
   <div class="ios-group">
-    <div class="ios-row" onclick="logout()"><div class="ios-icon" style="background:#ef4444;">🚪</div><div style="flex:1; color:#ef4444;">Выйти</div></div>
+    <div class="ios-row" onclick="logout()"><div class="ios-icon">🚪</div><div style="flex:1; color:#ef4444;">Выйти</div></div>
   </div>
 </div>
 
@@ -160,15 +147,11 @@
     <div style="color:var(--accent); font-size:13px; margin-top:4px;" id="prof-status">в сети</div>
     <div style="color:var(--text-sec); font-size:15px; margin-top:16px;" id="prof-uname">@username</div>
     <div style="color:var(--text-sec); font-size:15px; margin-top:4px;" id="prof-phone">+888</div>
-    
     <div style="padding: 0 16px; margin-top: 24px;">
-      <div class="ios-group" style="margin: 0; padding: 16px; background: linear-gradient(135deg, rgba(88, 166, 255, 0.1), rgba(31, 111, 235, 0.1)); border: 1px solid rgba(88, 166, 255, 0.2);">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-          <div style="font-weight: 700; font-size: 16px; color: var(--accent);">💎 Кошелёк</div>
-        </div>
+      <div class="ios-group" style="margin: 0; padding: 16px;">
         <div style="display: flex; gap: 12px;">
-          <div style="flex: 1; background: var(--bg-solid); padding: 12px; border-radius: 14px; text-align: center;"><div style="font-size: 24px; margin-bottom: 4px;">⭐</div><div style="font-weight: 700; font-size: 18px;" id="prof-stars">0</div></div>
-          <div style="flex: 1; background: var(--bg-solid); padding: 12px; border-radius: 14px; text-align: center;"><div style="font-size: 24px; margin-bottom: 4px;">💎</div><div style="font-weight: 700; font-size: 18px;" id="prof-ton">0</div></div>
+          <div style="flex: 1; background: var(--bg-solid); padding: 12px; border-radius: 14px; text-align: center;"><div style="font-size: 24px;">⭐</div><div style="font-weight: 700; font-size: 18px;" id="prof-stars">0</div></div>
+          <div style="flex: 1; background: var(--bg-solid); padding: 12px; border-radius: 14px; text-align: center;"><div style="font-size: 24px;">💎</div><div style="font-weight: 700; font-size: 18px;" id="prof-ton">0</div></div>
         </div>
       </div>
     </div>
@@ -177,7 +160,7 @@
   <div id="my-gifts-grid" class="nft-grid"></div>
 </div>
 
-<!-- Экран Телефона -->
+<!-- Смартфон -->
 <div id="tab-phone" class="content hidden" style="background: #000;">
   <div style="width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px;">
     <div style="width: 300px; height: 600px; background: #111; border-radius: 40px; border: 8px solid #333; box-shadow: 0 0 50px rgba(88, 166, 255, 0.2); position: relative; overflow: hidden; padding: 20px; display: flex; flex-direction: column;">
@@ -186,10 +169,6 @@
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px;">
           <div onclick="openWheelGame()" style="background: #161b22; border-radius: 16px; padding: 20px; text-align: center; cursor: pointer; border: 1px solid #30363d;"><div style="font-size: 32px;">🎰</div><div style="color: #fff; font-size: 12px; margin-top: 8px;">Колесо</div></div>
           <div onclick="openSportsBet()" style="background: #161b22; border-radius: 16px; padding: 20px; text-align: center; cursor: pointer; border: 1px solid #30363d;"><div style="font-size: 32px;">🏆</div><div style="color: #fff; font-size: 12px; margin-top: 8px;">Ставки</div></div>
-        </div>
-        <div style="margin-top: 20px; background: #161b22; border-radius: 16px; padding: 15px; text-align: center;">
-          <div style="color: #8b949e; font-size: 12px;">Ваш баланс</div>
-          <div style="color: #f59e0b; font-size: 20px; font-weight: bold; margin-top: 4px;" id="phone-balance-stars">0 ⭐</div>
         </div>
       </div>
     </div>
@@ -226,4 +205,4 @@
 
 <script src="script.js"></script>
 </body>
-      </html>
+                                              </html>
