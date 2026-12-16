@@ -3,131 +3,276 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MissGram — Telegram & Новогодний Ивент</title>
+  <title>MissGram — С Новым 2027 годом!</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <canvas id="snowCanvas"></canvas>
 
-  <!-- Экран входа / редактирования профиля -->
-  <div id="loginModal" class="modal-backdrop">
-    <div class="tg-modal login-modal">
-      <div class="tg-modal-top">
-        <span class="tg-badge-event">🎄 Новогодний ивент</span>
-        <h2>MissGram</h2>
-        <p>Укажите имя и выберите аватар, как в Telegram</p>
+  <!-- Всплывающее SMS / Push уведомление -->
+  <div id="pushBanner" class="tg-push-banner hidden">
+    <div class="tg-push-icon">📩</div>
+    <div class="tg-push-body">
+      <div class="tg-push-title" id="pushTitle">SMS от MissGram 2027</div>
+      <div class="tg-push-text" id="pushText">Ваш код: 12345</div>
+    </div>
+    <button type="button" id="closePushBtn" class="tg-circle-sm">✕</button>
+  </div>
+
+  <!-- Экран входа по номеру + SMS-код + 2FA + профиль с галереей -->
+  <div id="authModal" class="tg-overlay">
+    <div class="tg-dialog auth-box">
+      <div class="tg-auth-top">
+        <div class="ny-tag">🎄 С Новым 2027 годом!</div>
+        <div class="tg-plane">✈️</div>
+        <h2>MissGram 2027</h2>
+        <p id="authStepDesc">Введите номер телефона — код придёт в пуш-уведомлении</p>
       </div>
 
-      <div class="tg-form-body">
-        <input type="text" id="usernameInput" class="tg-input" placeholder="Ваше имя" maxlength="24" />
+      <!-- Шаг 1: Номер телефона -->
+      <div id="stepPhone" class="tg-dialog-body">
+        <label class="tg-lbl">Номер телефона (любой фейковый или свой)</label>
+        <input type="tel" id="phoneInput" class="tg-field" placeholder="+7 999 123-45-67" autocomplete="off" />
+        <button type="button" id="sendCodeBtn" class="tg-btn-blue">Получить код в пуш-уведомлении 📩</button>
+      </div>
 
-        <div class="tg-field-label">Аватар</div>
-        <div class="avatar-row" id="avatarPicker"></div>
+      <!-- Шаг 2: Код подтверждения из пуша -->
+      <div id="stepCode" class="tg-dialog-body hidden">
+        <div class="code-hint">
+          Код отправлен на <b id="phoneDisplay"></b> (смотри пуш-уведомление сверху)
+        </div>
+        <label class="tg-lbl">5-значный код из SMS-пуша</label>
+        <input type="text" id="codeInput" class="tg-field code-input" placeholder="12345" maxlength="5" />
+        <div id="codeErr" class="err-msg hidden">Неверный код! Посмотрите пуш-уведомление.</div>
+        <button type="button" id="verifyCodeBtn" class="tg-btn-blue">Подтвердить код</button>
+        <button type="button" id="backToPhoneBtn" class="tg-btn-link">Изменить номер</button>
+      </div>
 
-        <div class="tg-field-label">Цвет акцента</div>
-        <div class="color-row" id="colorPicker">
-          <button type="button" class="color-dot active" data-col="#3390ec" style="background:#3390ec"></button>
-          <button type="button" class="color-dot" data-col="#2aabee" style="background:#2aabee"></button>
-          <button type="button" class="color-dot" data-col="#4fae4e" style="background:#4fae4e"></button>
-          <button type="button" class="color-dot" data-col="#e53935" style="background:#e53935"></button>
-          <button type="button" class="color-dot" data-col="#9c27b0" style="background:#9c27b0"></button>
-          <button type="button" class="color-dot" data-col="#fb8c00" style="background:#fb8c00"></button>
+      <!-- Шаг 3: Облачный пароль 2FA (если включён для номера) -->
+      <div id="step2FA" class="tg-dialog-body hidden">
+        <div class="code-hint">🔐 Включена двухфакторная аутентификация (2FA)</div>
+        <label class="tg-lbl">Введите ваш 2FA-пароль</label>
+        <input type="password" id="twoFaLoginInput" class="tg-field" placeholder="Облачный пароль 2FA" />
+        <div id="twoFaErr" class="err-msg hidden">Неверный 2FA-пароль!</div>
+        <button type="button" id="verify2FaBtn" class="tg-btn-blue">Войти с 2FA</button>
+      </div>
+
+      <!-- Шаг 4: Имя, @username и аватар из галереи -->
+      <div id="stepProfile" class="tg-dialog-body hidden">
+        <div class="gallery-avatar-row">
+          <div id="authAvatarPreview" class="tg-av-preview">🎄</div>
+          <div class="gallery-actions">
+            <label class="tg-btn-gallery">
+              🖼️ Из галереи
+              <input type="file" id="authGalleryInput" accept="image/*" hidden />
+            </label>
+            <button type="button" id="clearGalleryAvBtn" class="tg-btn-mini">Сбросить фото</button>
+          </div>
         </div>
 
-        <button type="button" id="joinBtn" class="tg-primary-btn">Продолжить</button>
+        <div id="authEmojiRow" class="emoji-strip"></div>
+
+        <label class="tg-lbl">Имя и фамилия</label>
+        <input type="text" id="authNameInput" class="tg-field" placeholder="Ваше имя" maxlength="24" />
+
+        <label class="tg-lbl">Юзернейм</label>
+        <input type="text" id="authUserInput" class="tg-field" placeholder="username2027" maxlength="20" />
+
+        <button type="button" id="finishAuthBtn" class="tg-btn-blue">Войти в MissGram — С 2027 годом! 🎄</button>
       </div>
     </div>
   </div>
 
-  <!-- Модалка ежедневных подарков -->
-  <div id="eventModal" class="modal-backdrop hidden">
-    <div class="tg-modal event-modal">
-      <div class="tg-modal-header">
+  <!-- Боковое меню Telegram -->
+  <div id="drawerOverlay" class="tg-overlay hidden">
+    <div class="tg-drawer">
+      <div class="tg-drawer-top">
+        <div class="tg-drawer-row">
+          <div id="drawerAv" class="tg-av-lg">🎄</div>
+          <button type="button" id="toggleThemeBtn" class="tg-icon-light" title="Тема">🌙</button>
+        </div>
+        <div id="drawerName" class="tg-drawer-title">Пользователь</div>
+        <div id="drawerPhone" class="tg-drawer-phone">+7 ••• ••• •• ••</div>
+        <div class="tg-drawer-ny">🎄 С Новым 2027 годом!</div>
+      </div>
+
+      <div class="tg-drawer-list">
+        <button type="button" class="tg-drawer-btn" id="openSavedBtn"><span>🔖</span> Избранное</button>
+        <button type="button" class="tg-drawer-btn" id="openGiftsBtn"><span>🎁</span> Подарки 2027</button>
+        <button type="button" class="tg-drawer-btn" id="openSettingsBtn"><span>⚙️</span> Настройки, 2FA и Админка</button>
+        <button type="button" class="tg-drawer-btn" id="toggleSnowBtn"><span>❄️</span> Снегопад: <b id="snowLbl">Вкл</b></button>
+        <button type="button" class="tg-drawer-btn" id="toggleSoundBtn"><span>🔔</span> Звуки и пуши: <b id="soundLbl">Вкл</b></button>
+        <button type="button" class="tg-drawer-btn danger-txt" id="logoutBtn"><span>🚪</span> Выйти из аккаунта</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Подарки 2027 -->
+  <div id="giftsModal" class="tg-overlay hidden">
+    <div class="tg-dialog wide-box">
+      <div class="tg-dialog-head">
         <div>
-          <h3>🎁 Новогодние подарки</h3>
-          <span class="tg-muted">Заходите каждый день и забирайте награды</span>
+          <h3>🎁 Подарки — С Новым 2027 годом!</h3>
+          <small>Открывайте подарки каждый день</small>
         </div>
-        <button type="button" id="closeEventBtn" class="tg-icon-btn">✕</button>
+        <button type="button" class="tg-icon-btn" data-close="giftsModal">✕</button>
       </div>
-
-      <div id="giftAlert" class="gift-banner hidden"></div>
-      <div id="calendarGrid" class="calendar-grid"></div>
+      <div id="giftBanner" class="gift-box hidden"></div>
+      <div id="giftsGrid" class="gifts-grid"></div>
     </div>
   </div>
 
-  <!-- Основной интерфейс в стиле Telegram -->
-  <div id="app" class="tg-shell hidden">
-    <!-- Левая колонка чатов -->
-    <aside id="sidebar" class="tg-sidebar">
-      <div class="tg-sidebar-header">
-        <button type="button" id="profileOpenBtn" class="tg-icon-btn" title="Профиль">☰</button>
-        <div class="tg-search-wrap">
-          <input type="text" id="searchChatsInput" class="tg-search" placeholder="Поиск чатов и людей..." />
+  <!-- Настройки: Галерея аватара + 2FA + Админ-панель (misha777) -->
+  <div id="settingsModal" class="tg-overlay hidden">
+    <div class="tg-dialog wide-box">
+      <div class="tg-dialog-head">
+        <div>
+          <h3>⚙️ Настройки • С 2027 годом!</h3>
+          <small>Аватар из галереи, 2FA и панель администратора</small>
         </div>
-        <button type="button" id="themeBtn" class="tg-icon-btn" title="Тема">☀️</button>
+        <button type="button" class="tg-icon-btn" data-close="settingsModal">✕</button>
       </div>
 
-      <!-- Карточка новогоднего ивента -->
-      <button type="button" id="openEventBtn" class="tg-event-card">
-        <div class="tg-event-icon">🎁</div>
-        <div class="tg-event-text">
-          <div class="tg-event-title">Новогодний календарь подарков</div>
-          <div class="tg-event-sub" id="eventProgressText">Открыть подарок дня</div>
+      <div class="tg-dialog-body scroll-y">
+        <!-- Аватар и профиль -->
+        <div class="sec-card">
+          <h4>🖼️ Профиль и аватар из галереи</h4>
+          <div class="gallery-avatar-row">
+            <div id="setAvatarPreview" class="tg-av-preview">🎄</div>
+            <div class="gallery-actions">
+              <label class="tg-btn-gallery">
+                📁 Выбрать из галереи
+                <input type="file" id="setGalleryInput" accept="image/*" hidden />
+              </label>
+            </div>
+          </div>
+          <div id="setEmojiRow" class="emoji-strip"></div>
+          <input type="text" id="setNameInput" class="tg-field mt-8" placeholder="Имя" />
+          <button type="button" id="saveSetProfileBtn" class="tg-btn-blue mt-8">Сохранить профиль</button>
         </div>
-        <span class="tg-event-chevron">›</span>
-      </button>
 
-      <!-- Единый список чатов и пользователей онлайн -->
-      <div id="chatSidebarList" class="tg-chat-list"></div>
-
-      <!-- Нижняя строка текущего аккаунта -->
-      <div class="tg-me-bar">
-        <div class="tg-avatar" id="myAvatar">🎄</div>
-        <div class="tg-me-info">
-          <div class="tg-me-name" id="myName">Гость</div>
-          <div class="tg-me-status" id="myBadge">В сети</div>
+        <!-- 2FA -->
+        <div class="sec-card">
+          <h4>🔐 Двухфакторная аутентификация (2FA)</h4>
+          <p class="hint-sm">Защитите вход по вашему номеру дополнительным паролем 2FA:</p>
+          <input type="password" id="twoFaSetInput" class="tg-field mt-8" placeholder="Придумайте пароль 2FA (или оставьте пустым для отключения)" />
+          <div id="twoFaStatus" class="ok-sm mt-6"></div>
+          <button type="button" id="save2FaBtn" class="tg-btn-blue mt-8">Обновить 2FA</button>
         </div>
-        <button type="button" id="soundBtn" class="tg-icon-btn" title="Звук">🔔</button>
-        <button type="button" id="snowBtn" class="tg-icon-btn" title="Снег">❄️</button>
+
+        <!-- Админ-панель misha777 -->
+        <div class="sec-card admin-sec">
+          <h4>🛡️ Админ-панель MissGram 2027</h4>
+          <div id="adminLockBox">
+            <p class="hint-sm">Введите пароль администратора для доступа к гипер-функциям:</p>
+            <div class="inline-row mt-8">
+              <input type="password" id="adminPassField" class="tg-field" placeholder="Пароль..." />
+              <button type="button" id="adminLoginBtn" class="tg-btn-blue fit-btn">Войти</button>
+            </div>
+            <div id="adminErrBox" class="err-msg hidden">Неверный пароль!</div>
+          </div>
+
+          <div id="adminPanelBox" class="hidden">
+            <div class="ok-sm">✅ Режим Создателя 2027 активен</div>
+
+            <label class="tg-lbl">📢 Глобальный пуш/баннер всем онлайн</label>
+            <div class="inline-row">
+              <input type="text" id="adminAnnounceField" class="tg-field" value="🎄 С Новым 2027 годом от Создателя MissGram!" />
+              <button type="button" id="adminAnnounceBtn" class="tg-btn-blue fit-btn">Отправить</button>
+            </div>
+
+            <label class="tg-lbl">📌 Закреплённый текст сверху чата</label>
+            <div class="inline-row">
+              <input type="text" id="adminPinField" class="tg-field" value="🎄 С Новым 2027 годом! Поздравляем всех!" />
+              <button type="button" id="adminPinBtn" class="tg-btn-blue fit-btn">Закрепить</button>
+            </div>
+
+            <div class="btn-grid-2 mt-8">
+              <button type="button" id="adminGiftAllBtn" class="tg-btn-gray">🎁 Подарок всем</button>
+              <button type="button" id="adminClearNyBtn" class="tg-btn-gray">🧹 Очистить 2027 чат</button>
+            </div>
+
+            <label class="tg-lbl">👥 Пользователи онлайн</label>
+            <div id="adminUsersBox" class="admin-users"></div>
+          </div>
+        </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Основной интерфейс Telegram 2027 -->
+  <div id="mainApp" class="tg-app hidden">
+    <aside id="sidebarCol" class="tg-sidebar">
+      <div class="tg-top-bar">
+        <button type="button" id="menuBurgerBtn" class="tg-icon-btn" title="Меню">☰</button>
+        <input type="text" id="searchBox" class="tg-search" placeholder="Поиск" />
+      </div>
+
+      <div class="ny-ribbon">
+        <span>🎄 С Новым 2027 годом!</span>
+        <span id="nyTimer">00д 00ч 00м</span>
+      </div>
+
+      <div class="tg-tabs" id="tgTabs">
+        <button type="button" class="tg-tab active" data-tab="all">Все</button>
+        <button type="button" class="tg-tab" data-tab="channels">Каналы</button>
+        <button type="button" class="tg-tab" data-tab="dm">Личные</button>
+      </div>
+
+      <div id="chatsList" class="tg-chats-list"></div>
     </aside>
 
-    <!-- Правая колонка диалога -->
-    <section class="tg-chat-pane">
+    <section class="tg-main">
       <header class="tg-chat-header">
-        <button type="button" id="backToChatsBtn" class="tg-icon-btn mobile-back">←</button>
-        <div class="tg-avatar sm" id="headerAvatar">🎄</div>
-        <div class="tg-chat-meta">
-          <div class="tg-chat-title" id="chatTitle">Новогодний чат</div>
-          <div class="tg-chat-subtitle" id="chatSubtitle">праздничный канал</div>
+        <button type="button" id="backBtn" class="tg-icon-btn only-mob">←</button>
+        <div id="chatHeadAvatar" class="tg-av-md">🎄</div>
+        <div class="tg-chat-titles">
+          <div id="chatHeadTitle" class="tg-chat-name">🎄 С Новым 2027 годом!</div>
+          <div id="chatHeadSub" class="tg-chat-status">в сети • С Новым 2027 годом!</div>
         </div>
+        <button type="button" id="topGiftBtn" class="ny-chip-btn">🎁 2027</button>
       </header>
 
-      <div id="messagesList" class="tg-messages"></div>
-
-      <button type="button" id="scrollBottomBtn" class="tg-scroll-down hidden" title="Вниз">↓</button>
-
-      <div id="replyBar" class="tg-reply-bar hidden">
-        <div class="tg-reply-content">
-          <div class="tg-reply-author" id="replyAuthor"></div>
-          <div class="tg-reply-text" id="replyText"></div>
+      <div class="tg-pin-strip">
+        <span class="pin-bar"></span>
+        <div class="pin-info">
+          <div class="pin-title">Закреплено • С 2027 годом!</div>
+          <div id="pinBannerText" class="pin-msg">🎄 С Новым 2027 годом! Новые аватарки из галереи, вход по номеру и 2FA уже в MissGram!</div>
         </div>
-        <button type="button" id="cancelReplyBtn" class="tg-icon-btn">✕</button>
       </div>
 
-      <div id="mediaBar" class="tg-media-bar hidden">
-        <span id="mediaLabel">Изображение прикреплено</span>
-        <button type="button" id="cancelMediaBtn" class="tg-icon-btn">✕</button>
+      <div id="globalAlertBar" class="global-alert hidden"></div>
+
+      <div id="chatMessages" class="tg-messages"></div>
+
+      <div id="stickerBox" class="tg-stickers hidden">
+        <div class="st-title">Новогодние стикеры 2027 и игры</div>
+        <div class="st-row">
+          <button type="button" class="st-item" data-val="🎄✨">🎄✨</button>
+          <button type="button" class="st-item" data-val="🎅🎁">🎅🎁</button>
+          <button type="button" class="st-item" data-val="🥂2027">🥂2027</button>
+          <button type="button" class="st-item" data-val="⛄❄️">⛄❄️</button>
+          <button type="button" class="st-item" data-val="🎆🎉">🎆🎉</button>
+          <button type="button" class="st-item" data-val="🎲">🎲</button>
+          <button type="button" class="st-item" data-val="🎰">🎰</button>
+        </div>
       </div>
 
-      <form id="composerForm" class="tg-composer">
-        <label class="tg-icon-btn" title="Фото">
+      <div id="attachPreview" class="tg-attach-bar hidden">
+        <span id="attachText"></span>
+        <button type="button" id="removeAttachBtn" class="tg-icon-btn">✕</button>
+      </div>
+
+      <form id="chatForm" class="tg-composer">
+        <button type="button" id="stickerToggleBtn" class="tg-icon-btn" title="Стикеры 2027">😊</button>
+        <label class="tg-icon-btn" title="Фото из галереи">
           📎
-          <input type="file" id="photoInput" accept="image/*" hidden />
+          <input type="file" id="msgPhotoInput" accept="image/*" hidden />
         </label>
-        <button type="button" id="micBtn" class="tg-icon-btn" title="Голосовое сообщение">🎤</button>
-        <input type="text" id="composerInput" class="tg-composer-input" placeholder="Сообщение..." autocomplete="off" />
-        <button type="submit" class="tg-send-btn" title="Отправить">➤</button>
+        <button type="button" id="timerToggleBtn" class="tg-icon-btn" title="Исчезающее сообщение (10 сек)">⏱️</button>
+        <input type="text" id="chatInput" class="tg-input-line" placeholder="Сообщение — С Новым 2027 годом!..." autocomplete="off" />
+        <button type="button" id="voiceRecBtn" class="tg-icon-btn" title="Голосовое">🎤</button>
+        <button type="submit" class="tg-send">➤</button>
       </form>
     </section>
   </div>
@@ -135,4 +280,5 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="script.js"></script>
 </body>
-</html>
+  </html>
+  
