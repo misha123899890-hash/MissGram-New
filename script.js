@@ -6,6 +6,51 @@ let activeChat = null;
 let tempPhone = '';
 
 const SHOP_ITEMS = [
+  { name: 'Plush Pepe', emoji: '🐸', price: 1000, image: 'https://i.postimg.cc/XXXXX/pepe.jpg' },
+  { name: 'Durov\'s Cap', emoji: '🧢', price: 1500, image: 'https://i.postimg.cc/XXXXX/cap.jpg' },
+  { name: 'Heart Locket', emoji: '💖', price: 2000, image: 'https://i.postimg.cc/XXXXX/heart.jpg' },
+  { name: 'Algorithm Cup', emoji: '🏆', price: 2500, image: 'https://i.postimg.cc/XXXXX/cup.jpg' },
+  { name: 'Intelligence Cup', emoji: '🧠', price: 3000, image: 'https://i.postimg.cc/XXXXX/brain.jpg' },
+  { name: 'Resistance Dog', emoji: '🐶', price: 3500, image: 'https://i.postimg.cc/XXXXX/dog.jpg' },
+  { name: 'Precious Peach', emoji: '🍑', price: 4000, image: 'https://i.postimg.cc/XXXXX/peach.jpg' },
+  { name: 'Scared Cat', emoji: '🙀', price: 4500, image: 'https://i.postimg.cc/XXXXX/cat.jpg' },
+  { name: 'Durov\'s Glasses', emoji: '🕶️', price: 5000, image: 'https://i.postimg.cc/XXXXX/glasses.jpg' },
+  { name: 'Loot Bag', emoji: '💰', price: 5500, image: 'https://i.postimg.cc/XXXXX/bag.jpg' },
+  { name: 'Heroic Helmet', emoji: '🪖', price: 6000, image: 'https://i.postimg.cc/XXXXX/helmet.jpg' },
+  { name: 'Astral Shard', emoji: '🌌', price: 6500, image: 'https://i.postimg.cc/XXXXX/shard.jpg' },
+  { name: 'Gem Signet', emoji: '💎', price: 7000, image: 'https://i.postimg.cc/XXXXX/signet.jpg' },
+  { name: 'Mighty Arm', emoji: '💪', price: 7500, image: 'https://i.postimg.cc/XXXXX/arm.jpg' },
+  { name: 'Nail Bracelet', emoji: '📿', price: 8000, image: 'https://i.postimg.cc/XXXXX/bracelet.jpg' },
+  { name: 'Westside Sign', emoji: '🤟', price: 8500, image: 'https://i.postimg.cc/XXXXX/sign.jpg' },
+  { name: 'Hoarse Horse', emoji: '🐴', price: 9000, image: 'https://i.postimg.cc/XXXXX/horse.jpg' },
+  { name: 'Chill Flame', emoji: '🔥', price: 9500, image: 'https://i.postimg.cc/XXXXX/flame.jpg' },
+  { name: 'Snoop Dogg', emoji: '🐕', price: 10000, image: 'https://i.postimg.cc/XXXXX/snoop.jpg' },
+  { name: 'Snoop Cigar', emoji: '🚬', price: 10500, image: 'https://i.postimg.cc/XXXXX/cigar.jpg' },
+  { name: 'UFC Strike', emoji: '🥊', price: 11000, image: 'https://i.postimg.cc/XXXXX/ufc.jpg' },
+  { name: 'Khabib\'s Papakha', emoji: '🎩', price: 11500, image: 'https://i.postimg.cc/XXXXX/papakha.jpg' },
+  { name: 'Neko Helmet', emoji: '🐱', price: 12000, image: 'https://i.postimg.cc/XXXXX/neko.jpg' },
+  { name: 'Bonded Ring', emoji: '💍', price: 12500, image: 'https://i.postimg.cc/XXXXX/ring.jpg' },
+  { name: 'Low Rider', emoji: '🚗', price: 13000, image: 'https://i.postimg.cc/XXXXX/car.jpg' },
+  { name: 'Vintage Cigar', emoji: '💨', price: 13500, image: 'https://i.postimg.cc/XXXXX/vintage.jpg' },
+  { name: 'Swiss Watch', emoji: '⌚', price: 14000, image: 'https://i.postimg.cc/XXXXX/watch.jpg' },
+  { name: 'Electric Skull', emoji: '💀', price: 14500, image: 'https://i.postimg.cc/XXXXX/skull.jpg' },
+  { name: 'Ion Gem', emoji: '💠', price: 15000, image: 'https://i.postimg.cc/XXXXX/ion.jpg' },
+  { name: 'Signet Ring', emoji: '💍', price: 15500, image: 'https://i.postimg.cc/XXXXX/signet2.jpg' },
+  { name: 'Sakura Flower', emoji: '🌸', price: 16000, image: 'https://i.postimg.cc/XXXXX/sakura.jpg' },
+  { name: 'Mad Pumpkin', emoji: '🎃', price: 16500, image: 'https://i.postimg.cc/XXXXX/pumpkin.jpg' },
+  { name: 'Skull Flower', emoji: '🌺', price: 17000, image: 'https://i.postimg.cc/XXXXX/skullflower.jpg' },
+  { name: 'Kissed Frog', emoji: '🐸', price: 17500, image: 'https://i.postimg.cc/XXXXX/kissedfrog.jpg' },
+  { name: 'Toy Bear', emoji: '🧸', price: 18000, image: 'https://i.postimg.cc/XXXXX/bear.jpg' },
+  { name: 'Witch Hat', emoji: '🧙', price: 18500, image: 'https://i.postimg.cc/XXXXX/witch.jpg' },
+  { name: 'Instant Ramen', emoji: '🍜', price: 19000, image: 'https://i.postimg.cc/XXXXX/ramen.jpg' },
+  { name: 'Vice Cream', emoji: '🍦', price: 19500, image: 'https://i.postimg.cc/XXXXX/cream.jpg' },
+  { name: 'Pool Float', emoji: '🏊', price: 20000, image: 'https://i.postimg.cc/XXXXX/float.jpg' },
+  { name: 'Homemade Cake', emoji: '🍰', price: 20500, image: 'https://i.postimg.cc/XXXXX/cake.jpg' },
+  { name: 'Desk Calendar', emoji: '📅', price: 21000, image: 'https://i.postimg.cc/XXXXX/calendar.jpg' },
+  { name: 'B-Day Candle', emoji: '🕯️', price: 21500, image: 'https://i.postimg.cc/XXXXX/candle.jpg' },
+  { name: 'Lol Pop', emoji: '🍭', price: 22000, image: 'https://i.postimg.cc/XXXXX/pop.jpg' },
+  { name: 'Cookie Heart', emoji: '🍪', price: 22500, image: 'https://i.postimg.cc/XXXXX/cookie.jpg' },
+  { name: 'Evil Eye', emoji: '🧿', price: 23000, image: 'https://i.postimg.cc/XXXXX/eye.jpg' },
   { name: 'Снеговик 2027', emoji: '⛄', price: 500, image: 'https://i.postimg.cc/rpk4HBqF/fb3384b6cb5396e267b6825d56db62f0.jpg' },
   { name: 'Ёлка 2027', emoji: '🎄', price: 1000, image: 'https://i.postimg.cc/NjTTpsvg/9b652fe11b2ccf7521b93408c0f85457.jpg' },
   { name: 'Подарок 2027', emoji: '🎁', price: 2000, image: 'https://i.postimg.cc/RZffXSxN/9fb22e6864d97e911556cdab466903a3.jpg' },
@@ -201,7 +246,6 @@ function sendMessage() {
   inp.value = '';
 }
 
-// --- НОВОГОДНЕЕ ПОСЛАНИЕ ---
 function openNewYearMessage() {
   const h = el('div', '', '📩 Послание от разработчика');
   h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
@@ -212,7 +256,6 @@ function openNewYearMessage() {
   showModal([h, text, btn]);
 }
 
-// --- ИГРЫ ---
 function openBattlePass() {
   const h = el('div', '', '🎁 Батл Пасс');
   h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
@@ -282,7 +325,6 @@ function openShop() {
   showModal([h, list]);
 }
 
-// --- АДМИНКА ---
 function openAdminModal() {
   const pass = prompt('Введите пароль администратора:');
   if (pass !== 'misha777') return toast('Неверный пароль');
@@ -348,39 +390,4 @@ function openAvatarPicker() {
     img.src = url;
     img.style.cssText = 'width: 80px; height: 80px; border-radius: 50%; object-fit: cover; cursor: pointer; border: 2px solid var(--border);';
     img.onclick = () => {
-      socket.emit('update_profile', { phone: currentUser.phone, avatar: url });
-      closeModal();
-      toast('Аватарка обновлена!');
-    };
-    grid.appendChild(img);
-  });
-  showModal([h, grid]);
-}
-
-function showModal(nodes) {
-  const box = document.getElementById('modal-content');
-  box.innerHTML = '';
-  nodes.forEach(n => box.appendChild(n));
-  document.getElementById('modal-backdrop').classList.remove('hidden');
-}
-function closeModal() { document.getElementById('modal-backdrop').classList.add('hidden'); }
-
-function setTheme(theme) {
-  document.body.className = theme === 'dark' ? '' : theme;
-  localStorage.setItem('missgram_theme', theme);
-}
-
-function logout() {
-  localStorage.removeItem('missgram_phone');
-  document.cookie = "missgram_phone=; max-age=0; path=/";
-  location.reload();
-}
-
-window.addEventListener('DOMContentLoaded', () => {
-  let savedPhone = localStorage.getItem('missgram_phone');
-  if (!savedPhone) {
-    const match = document.cookie.match(new RegExp('(^| )missgram_phone=([^;]+)'));
-    if (match) savedPhone = match[2];
-  }
-  if (savedPhone) socket.emit('auto_login', { phone: savedPhone });
-});
+      socket.emit('update_profile', { phone: currentUs
