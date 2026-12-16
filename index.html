@@ -3,152 +3,133 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MissGram 🎄 Новогодний Ивент</title>
+  <title>MissGram — Telegram & Новогодний Ивент</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Падающий снег -->
   <canvas id="snowCanvas"></canvas>
 
-  <!-- Экран входа -->
-  <div id="loginModal" class="modal-overlay">
-    <div class="modal-card login-card">
-      <div class="garland">🔴🟡🟢🔵🔴🟡🟢🔵🔴</div>
-      <h1>🎄 MissGram</h1>
-      <p class="subtitle">Новогодний сезон открыт! Выбери имя и образ</p>
-
-      <input type="text" id="usernameInput" placeholder="Твой никнейм..." maxlength="20" />
-
-      <div class="picker-label">Выбери аватар:</div>
-      <div class="avatar-grid" id="avatarPicker">
-        <button type="button" class="av-opt active" data-av="🎄">🎄</button>
-        <button type="button" class="av-opt" data-av="🐱">🐱</button>
-        <button type="button" class="av-opt" data-av="🦊">🦊</button>
-        <button type="button" class="av-opt" data-av="🐼">🐼</button>
-        <button type="button" class="av-opt" data-av="🚀">🚀</button>
-        <button type="button" class="av-opt" data-av="👾">👾</button>
+  <!-- Экран входа / редактирования профиля -->
+  <div id="loginModal" class="modal-backdrop">
+    <div class="tg-modal login-modal">
+      <div class="tg-modal-top">
+        <span class="tg-badge-event">🎄 Новогодний ивент</span>
+        <h2>MissGram</h2>
+        <p>Укажите имя и выберите аватар, как в Telegram</p>
       </div>
 
-      <div class="picker-label">Цвет профиля:</div>
-      <div class="color-grid" id="colorPicker">
-        <button type="button" class="col-opt active" style="background:#3b82f6" data-col="#3b82f6"></button>
-        <button type="button" class="col-opt" style="background:#ef4444" data-col="#ef4444"></button>
-        <button type="button" class="col-opt" style="background:#10b981" data-col="#10b981"></button>
-        <button type="button" class="col-opt" style="background:#f59e0b" data-col="#f59e0b"></button>
-        <button type="button" class="col-opt" style="background:#8b5cf6" data-col="#8b5cf6"></button>
-        <button type="button" class="col-opt" style="background:#ec4899" data-col="#ec4899"></button>
-      </div>
+      <div class="tg-form-body">
+        <input type="text" id="usernameInput" class="tg-input" placeholder="Ваше имя" maxlength="24" />
 
-      <button id="joinBtn" class="primary-btn">Войти в MissGram ✨</button>
+        <div class="tg-field-label">Аватар</div>
+        <div class="avatar-row" id="avatarPicker"></div>
+
+        <div class="tg-field-label">Цвет акцента</div>
+        <div class="color-row" id="colorPicker">
+          <button type="button" class="color-dot active" data-col="#3390ec" style="background:#3390ec"></button>
+          <button type="button" class="color-dot" data-col="#2aabee" style="background:#2aabee"></button>
+          <button type="button" class="color-dot" data-col="#4fae4e" style="background:#4fae4e"></button>
+          <button type="button" class="color-dot" data-col="#e53935" style="background:#e53935"></button>
+          <button type="button" class="color-dot" data-col="#9c27b0" style="background:#9c27b0"></button>
+          <button type="button" class="color-dot" data-col="#fb8c00" style="background:#fb8c00"></button>
+        </div>
+
+        <button type="button" id="joinBtn" class="tg-primary-btn">Продолжить</button>
+      </div>
     </div>
   </div>
 
-  <!-- Модалка Новогоднего Адвент-Календаря -->
-  <div id="eventModal" class="modal-overlay hidden">
-    <div class="modal-card event-card">
-      <div class="modal-header">
-        <h2>🎁 Новогодний Адвент-Календарь</h2>
-        <button id="closeEventBtn" class="icon-btn">✖</button>
+  <!-- Модалка ежедневных подарков -->
+  <div id="eventModal" class="modal-backdrop hidden">
+    <div class="tg-modal event-modal">
+      <div class="tg-modal-header">
+        <div>
+          <h3>🎁 Новогодние подарки</h3>
+          <span class="tg-muted">Заходите каждый день и забирайте награды</span>
+        </div>
+        <button type="button" id="closeEventBtn" class="tg-icon-btn">✕</button>
       </div>
-      <p class="subtitle">Заходи каждый день в декабре, открывай коробки и забирай праздничные аватары и статусы!</p>
-      <div id="giftAlert" class="gift-alert hidden"></div>
+
+      <div id="giftAlert" class="gift-banner hidden"></div>
       <div id="calendarGrid" class="calendar-grid"></div>
     </div>
   </div>
 
-  <!-- Основной интерфейс мессенджера -->
-  <div id="app" class="app-container hidden">
-    <!-- Боковая панель -->
-    <aside id="sidebar" class="sidebar">
-      <div class="sidebar-header">
-        <div class="brand">
-          <span>🎄 MissGram</span>
-          <span class="event-pill">2027</span>
+  <!-- Основной интерфейс в стиле Telegram -->
+  <div id="app" class="tg-shell hidden">
+    <!-- Левая колонка чатов -->
+    <aside id="sidebar" class="tg-sidebar">
+      <div class="tg-sidebar-header">
+        <button type="button" id="profileOpenBtn" class="tg-icon-btn" title="Профиль">☰</button>
+        <div class="tg-search-wrap">
+          <input type="text" id="searchChatsInput" class="tg-search" placeholder="Поиск чатов и людей..." />
         </div>
-        <div class="header-actions">
-          <button id="soundToggleBtn" class="icon-btn" title="Звук уведомлений">🔔</button>
-          <button id="themeToggleBtn" class="icon-btn" title="Сменить тему">☀️</button>
-        </div>
+        <button type="button" id="themeBtn" class="tg-icon-btn" title="Тема">☀️</button>
       </div>
 
-      <!-- Кнопка ивента -->
-      <button id="openEventBtn" class="event-banner-btn">
-        <span class="gift-bounce">🎁</span>
-        <div>
-          <strong>Подарок дня!</strong>
-          <small>Нажми, чтобы открыть</small>
+      <!-- Карточка новогоднего ивента -->
+      <button type="button" id="openEventBtn" class="tg-event-card">
+        <div class="tg-event-icon">🎁</div>
+        <div class="tg-event-text">
+          <div class="tg-event-title">Новогодний календарь подарков</div>
+          <div class="tg-event-sub" id="eventProgressText">Открыть подарок дня</div>
         </div>
+        <span class="tg-event-chevron">›</span>
       </button>
 
-      <!-- Комнаты -->
-      <div class="section-title">КАНАЛЫ И ЧАТЫ</div>
-      <div class="chat-list" id="roomsList">
-        <div class="chat-item active" data-room="newyear">
-          <div class="chat-icon">🎄</div>
-          <div class="chat-info">
-            <div class="chat-name">Новогодний чат</div>
-            <div class="chat-sub">Праздничная атмосфера</div>
-          </div>
-        </div>
-        <div class="chat-item" data-room="general">
-          <div class="chat-icon">💬</div>
-          <div class="chat-info">
-            <div class="chat-name">Общий чат</div>
-            <div class="chat-sub">Основное общение</div>
-          </div>
-        </div>
-        <div class="chat-item" data-room="flood">
-          <div class="chat-icon">❄️</div>
-          <div class="chat-info">
-            <div class="chat-name">Флудилка</div>
-            <div class="chat-sub">Мемы, игры и болтовня</div>
-          </div>
-        </div>
-      </div>
+      <!-- Единый список чатов и пользователей онлайн -->
+      <div id="chatSidebarList" class="tg-chat-list"></div>
 
-      <!-- Онлайн пользователи (ЛС) -->
-      <div class="section-title">ОНЛАЙН (<span id="onlineCount">0</span>) — НАЖМИ ДЛЯ ЛС</div>
-      <div class="chat-list users-list" id="usersList"></div>
-
-      <!-- Мини-профиль внизу -->
-      <div class="my-profile-bar" id="myProfileBar">
-        <div class="my-avatar" id="myAvatarDisplay">🎄</div>
-        <div class="my-meta">
-          <div id="myNameDisplay" class="my-name">Гость</div>
-          <div id="myBadgeDisplay" class="my-badge">Без статуса</div>
+      <!-- Нижняя строка текущего аккаунта -->
+      <div class="tg-me-bar">
+        <div class="tg-avatar" id="myAvatar">🎄</div>
+        <div class="tg-me-info">
+          <div class="tg-me-name" id="myName">Гость</div>
+          <div class="tg-me-status" id="myBadge">В сети</div>
         </div>
-        <button id="editProfileBtn" class="icon-btn" title="Сменить профиль">⚙️</button>
+        <button type="button" id="soundBtn" class="tg-icon-btn" title="Звук">🔔</button>
+        <button type="button" id="snowBtn" class="tg-icon-btn" title="Снег">❄️</button>
       </div>
     </aside>
 
-    <!-- Область чата -->
-    <main class="chat-main">
-      <header class="chat-header">
-        <button id="mobileMenuBtn" class="icon-btn mobile-only">☰</button>
-        <div class="chat-header-info">
-          <h2 id="currentChatTitle">🎄 Новогодний чат</h2>
-          <span id="typingIndicator" class="typing-text"></span>
+    <!-- Правая колонка диалога -->
+    <section class="tg-chat-pane">
+      <header class="tg-chat-header">
+        <button type="button" id="backToChatsBtn" class="tg-icon-btn mobile-back">←</button>
+        <div class="tg-avatar sm" id="headerAvatar">🎄</div>
+        <div class="tg-chat-meta">
+          <div class="tg-chat-title" id="chatTitle">Новогодний чат</div>
+          <div class="tg-chat-subtitle" id="chatSubtitle">праздничный канал</div>
         </div>
-        <button id="snowToggleBtn" class="icon-btn" title="Вкл/Выкл снег">❄️</button>
       </header>
 
-      <!-- Сообщения -->
-      <div id="messagesContainer" class="messages-container"></div>
+      <div id="messagesList" class="tg-messages"></div>
 
-      <!-- Превью ответа / картинки перед отправкой -->
-      <div id="composerPreview" class="composer-preview hidden"></div>
+      <button type="button" id="scrollBottomBtn" class="tg-scroll-down hidden" title="Вниз">↓</button>
 
-      <!-- Панель ввода -->
-      <form id="messageForm" class="message-form">
-        <label class="icon-btn attach-btn" title="Прикрепить картинку">
-          🖼️
-          <input type="file" id="imageInput" accept="image/*" hidden />
+      <div id="replyBar" class="tg-reply-bar hidden">
+        <div class="tg-reply-content">
+          <div class="tg-reply-author" id="replyAuthor"></div>
+          <div class="tg-reply-text" id="replyText"></div>
+        </div>
+        <button type="button" id="cancelReplyBtn" class="tg-icon-btn">✕</button>
+      </div>
+
+      <div id="mediaBar" class="tg-media-bar hidden">
+        <span id="mediaLabel">Изображение прикреплено</span>
+        <button type="button" id="cancelMediaBtn" class="tg-icon-btn">✕</button>
+      </div>
+
+      <form id="composerForm" class="tg-composer">
+        <label class="tg-icon-btn" title="Фото">
+          📎
+          <input type="file" id="photoInput" accept="image/*" hidden />
         </label>
-        <button type="button" id="voiceBtn" class="icon-btn" title="Записать голосовое">🎤</button>
-        <input type="text" id="messageInput" placeholder="Написать сообщение..." autocomplete="off" />
-        <button type="submit" class="send-btn">➤</button>
+        <button type="button" id="micBtn" class="tg-icon-btn" title="Голосовое сообщение">🎤</button>
+        <input type="text" id="composerInput" class="tg-composer-input" placeholder="Сообщение..." autocomplete="off" />
+        <button type="submit" class="tg-send-btn" title="Отправить">➤</button>
       </form>
-    </main>
+    </section>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
