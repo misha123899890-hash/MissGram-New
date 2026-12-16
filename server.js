@@ -22,8 +22,10 @@ mongoose.connection.on('disconnected', () => {
 // --- СХЕМЫ ---
 const giftItemSchema = new mongoose.Schema({
   id: String, name: String, emoji: String, bg: String, bgName: String, number: Number, from: String,
-  image: String
+  image: String, isOnSale: { type: Boolean, default: false }, price: { type: Number, default: 0 }
 }, { _id: false });
+
+const storySchema = new mongoose.Schema({ text: String, createdAt: { type: Date, default: Date.now } }, { _id: false });
 
 const userSchema = new mongoose.Schema({
   phone: { type: String, unique: true, required: true },
@@ -44,7 +46,12 @@ const userSchema = new mongoose.Schema({
   newYearBadge: { type: Boolean, default: false },
   battlePassPremium: { type: Boolean, default: false },
   battlePassClaimed: { type: Boolean, default: false },
-  battlePassPremiumClaimed: { type: Boolean, default: false }
+  battlePassPremiumClaimed: { type: Boolean, default: false },
+  stories: { type: [storySchema], default: [] },
+  clickerScore: { type: Number, default: 0 },
+  messagesCount: { type: Number, default: 0 },
+  gamesPlayed: { type: Number, default: 0 },
+  friends: { type: [String], default: [] }
 });
 
 const chatSchema = new mongoose.Schema({
@@ -58,14 +65,15 @@ const messageSchema = new mongoose.Schema({
   chatId: { type: String, required: true, index: true },
   senderPhone: String, senderName: String, senderUsername: String,
   text: String, time: String, createdAt: { type: Date, default: Date.now },
-  reactions: { type: Object, default: {} }
+  reactions: { type: Object, default: {} },
+  replyTo: { type: String, default: null }
 });
 
 const User = mongoose.model('User', userSchema);
 const Chat = mongoose.model('Chat', chatSchema);
 const Message = mongoose.model('Message', messageSchema);
 
-// --- ВСЕ NFT ---
+// --- NFT LIST (49 шт) ---
 const NFT_LIST = [
   { name: 'Plush Pepe', emoji: '🐸', price: 1000, image: 'https://i.postimg.cc/XXXXX/pepe.jpg' },
   { name: 'Durov\'s Cap', emoji: '🧢', price: 1500, image: 'https://i.postimg.cc/XXXXX/cap.jpg' },
@@ -131,11 +139,10 @@ app.use(express.static(__dirname));
 const pendingCodes = {};
 function normalizePhone(phone) { return String(phone || '').replace(/[^\d+]/g, ''); }
 async function getUserChats(phone) { return await Chat.find({ $or: [{ type: { $in: ['global', 'group', 'channel'] } }, { participants: phone }] }).sort({ updatedAt: -1 }).lean(); }
-async function publicUsers() { return await User.find({}, 'phone firstName lastName username gifts bio frozen banned role avatar avatarColor verified premium lastSeen level').lean(); }
+async function publicUsers() { return await User.find({}, 'phone firstName lastName username gifts bio frozen banned role avatar avatarColor verified premium lastSeen level stories friends').lean(); }
 
 io.on('connection', (socket) => {
 
-  // --- АВТОРИЗАЦИЯ ---
   socket.on('request_code', ({ phone }) => {
     const cleanPhone = normalizePhone(phone);
     if (cleanPhone.length < 5) return socket.emit('auth_err', 'Введите корректный номер');
@@ -217,25 +224,43 @@ io.on('connection', (socket) => {
     } catch (e) { socket.emit('auth_err', 'Ошибка'); }
   });
 
-  // --- ЧАТЫ ---
   socket.on('load_messages', async ({ chatId }) => {
     const msgs = await Message.find({ chatId }).sort({ _id: -1 }).limit(100).lean();
     socket.emit('chat_messages', { chatId, messages: msgs.reverse() });
   });
 
-  socket.on('send_message', async ({ chatId, senderPhone, text }) => {
+  socket.on('send_message', async ({ chatId, senderPhone, text, replyTo }) => {
     const user = await User.findOne({ phone: senderPhone });
     const chat = await Chat.findOne({ chatId });
     if (!user || !chat || !text.trim() || user.frozen) return;
     user.xp += 15;
     if (user.xp >= user.level * 100) { user.level += 1; user.xp = 0; }
+    user.messagesCount += 1;
     user.lastSeen = Date.now();
     await user.save();
     const time = new Date().toTimeString().slice(0, 5);
-    const msg = await Message.create({ chatId, senderPhone, senderName: `${user.firstName} ${user.lastName}`.trim(), senderUsername: user.username, text: text.trim(), time });
+    const msg = await Message.create({ chatId, senderPhone, senderName: `${user.firstName} ${user.lastName}`.trim(), senderUsername: user.username, text: text.trim(), time, replyTo: replyTo || null });
     chat.lastMessage = text.trim(); chat.lastTime = time;
     await chat.save();
     io.emit('new_message', msg.toObject());
+  });
+
+  socket.on('add_reaction', async ({ msgId, reaction }) => {
+    const msg = await Message.findById(msgId);
+    if (!msg) return;
+    if (!msg.reactions) msg.reactions = {};
+    if (!msg.reactions[reaction]) msg.reactions[reaction] = 0;
+    msg.reactions[reaction] += 1;
+    await msg.save();
+    io.emit('reaction_updated', { msgId, reactions: msg.reactions });
+  });
+
+  socket.on('delete_message', async ({ msgId, phone }) => {
+    const msg = await Message.findById(msgId);
+    if (!msg) return;
+    if (msg.senderPhone !== phone) return socket.emit('toast_err', 'Это не ваше сообщение');
+    await Message.findByIdAndDelete(msgId);
+    io.emit('message_deleted', msgId);
   });
 
   socket.on('open_private_chat', async ({ myPhone, targetUsername }) => {
@@ -251,23 +276,71 @@ io.on('connection', (socket) => {
     socket.emit('force_open_chat', chat.toObject());
   });
 
-  // --- МАГАЗИН NFT ---
   socket.on('buy_nft', async ({ phone, itemName, itemEmoji, itemPrice, itemImage }) => {
     const user = await User.findOne({ phone });
     if (!user || user.stars < itemPrice) return socket.emit('toast_err', 'Недостаточно Stars');
     user.stars -= itemPrice;
-    const nft = {
-      id: Date.now().toString(), name: itemName, emoji: itemEmoji,
-      bg: 'linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)', bgName: 'Winter',
-      image: itemImage, number: Math.floor(1 + Math.random() * 9999), from: 'Куплено в магазине'
-    };
+    const nft = { id: Date.now().toString(), name: itemName, emoji: itemEmoji, bg: 'linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)', bgName: 'Winter', image: itemImage, number: Math.floor(1 + Math.random() * 9999), from: 'Куплено в магазине' };
     user.gifts.unshift(nft);
+    user.gamesPlayed += 1;
     await user.save();
     io.to(user.phone).emit('user_updated', user.toObject());
     socket.emit('toast_ok', `Куплено: ${itemName}`);
   });
 
-  // --- БАТЛ ПАСС ---
+  socket.on('add_friend', async ({ phone, friendUsername }) => {
+    const user = await User.findOne({ phone });
+    const friend = await User.findOne({ username: friendUsername.replace(/^@/, '') });
+    if (!user || !friend || user.phone === friend.phone) return socket.emit('toast_err', 'Нельзя добавить');
+    if (user.friends.includes(friend.phone)) return socket.emit('toast_err', 'Уже в друзьях');
+    user.friends.push(friend.phone);
+    await user.save();
+    socket.emit('toast_ok', `Вы добавили @${friend.username} в друзья`);
+  });
+
+  socket.on('guess_number', async ({ phone, number }) => {
+    const user = await User.findOne({ phone });
+    if (!user) return;
+    const secret = Math.floor(Math.random() * 10) + 1;
+    user.gamesPlayed += 1;
+    if (Number(number) === secret) {
+      user.stars += 100;
+      await user.save();
+      io.to(user.phone).emit('user_updated', user.toObject());
+      socket.emit('toast_ok', `🎉 Угадал! Это было ${secret}. +100 Stars`);
+    } else {
+      await user.save();
+      socket.emit('toast_err', `😔 Не угадал. Было ${secret}`);
+    }
+  });
+
+  socket.on('play_dice', async ({ phone }) => {
+    const user = await User.findOne({ phone });
+    if (!user || user.stars < 50) return socket.emit('toast_err', 'Недостаточно Stars (нужно 50)');
+    user.stars -= 50;
+    user.gamesPlayed += 1;
+    const bot = Math.floor(Math.random() * 6) + 1;
+    const player = Math.floor(Math.random() * 6) + 1;
+    if (player > bot) { user.stars += 100; socket.emit('toast_ok', `🎲 Вы выиграли! ${player} > ${bot} (+100 ⭐)`); }
+    else if (player < bot) { socket.emit('toast_err', `🎲 Вы проиграли... ${player} < ${bot}`); }
+    else { user.stars += 50; socket.emit('toast_ok', `🎲 Ничья! ${player} = ${bot}`); }
+    await user.save();
+    io.to(user.phone).emit('user_updated', user.toObject());
+  });
+
+  socket.on('open_container', async ({ phone }) => {
+    const user = await User.findOne({ phone });
+    if (!user || user.stars < 500) return socket.emit('toast_err', 'Недостаточно Stars (нужно 500)');
+    user.stars -= 500;
+    user.gamesPlayed += 1;
+    const nft = NFT_LIST[Math.floor(Math.random() * NFT_LIST.length)];
+    const gift = { id: Date.now().toString(), name: nft.name, emoji: nft.emoji, bg: 'linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)', bgName: 'Winter', image: nft.image, number: Math.floor(1 + Math.random() * 9999), from: 'Контейнер' };
+    user.gifts.unshift(gift);
+    await user.save();
+    io.to(user.phone).emit('user_updated', user.toObject());
+    socket.emit('toast_ok', `🎁 Вы выиграли: ${nft.name}!`);
+  });
+
   socket.on('buy_battle_pass', async ({ phone, premium }) => {
     const user = await User.findOne({ phone });
     if (!user) return;
@@ -282,78 +355,4 @@ io.on('connection', (socket) => {
   });
 
   socket.on('claim_battle_pass', async ({ phone }) => {
-    const user = await User.findOne({ phone });
-    if (!user) return;
-    if (user.battlePassClaimed) return socket.emit('toast_err', 'Вы уже забрали награду сегодня!');
-    user.stars += user.battlePassPremium ? 2000 : 1000;
-    user.battlePassClaimed = true;
-    await user.save();
-    io.to(user.phone).emit('user_updated', user.toObject());
-    socket.emit('toast_ok', `🎁 Вы получили ${user.battlePassPremium ? 2000 : 1000} Stars за вход!`);
-  });
-
-  // --- УГАДАЙ ЧИСЛО ---
-  socket.on('guess_number', async ({ phone, number }) => {
-    const user = await User.findOne({ phone });
-    if (!user) return;
-    const secret = Math.floor(Math.random() * 10) + 1;
-    if (Number(number) === secret) {
-      user.stars += 100;
-      await user.save();
-      io.to(user.phone).emit('user_updated', user.toObject());
-      socket.emit('toast_ok', `🎉 Угадал! Это было ${secret}. +100 Stars`);
-    } else {
-      socket.emit('toast_err', `😔 Не угадал. Было ${secret}`);
-    }
-  });
-
-  // --- КОНТЕЙНЕРЫ ---
-  socket.on('open_container', async ({ phone }) => {
-    const user = await User.findOne({ phone });
-    if (!user || user.stars < 500) return socket.emit('toast_err', 'Недостаточно Stars (нужно 500)');
-    user.stars -= 500;
-    const nft = NFT_LIST[Math.floor(Math.random() * NFT_LIST.length)];
-    const gift = {
-      id: Date.now().toString(), name: nft.name, emoji: nft.emoji,
-      bg: 'linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)', bgName: 'Winter',
-      image: nft.image, number: Math.floor(1 + Math.random() * 9999), from: 'Контейнер'
-    };
-    user.gifts.unshift(gift);
-    await user.save();
-    io.to(user.phone).emit('user_updated', user.toObject());
-    socket.emit('toast_ok', `🎁 Вы выиграли: ${nft.name}!`);
-  });
-
-  // --- АДМИНКА ---
-  socket.on('admin_check', (p) => { if (p === 'misha777') socket.emit('admin_ok'); else socket.emit('toast_err', 'Неверный пароль'); });
-  socket.on('admin_give', async ({ adminPass, targetUsername, stars, ton }) => {
-    if (adminPass !== 'misha777') return;
-    const target = await User.findOne({ username: new RegExp(`^${targetUsername.replace(/^@/, '')}$`, 'i') });
-    if (target) { target.stars += (Number(stars)||0); target.ton += (Number(ton)||0); await target.save(); io.to(target.phone).emit('user_updated', target.toObject()); }
-  });
-  socket.on('admin_freeze', async ({ adminPass, targetUsername, freeze }) => {
-    if (adminPass !== 'misha777') return;
-    const target = await User.findOne({ username: new RegExp(`^${targetUsername.replace(/^@/, '')}$`, 'i') });
-    if (target) { target.frozen = !!freeze; await target.save(); }
-  });
-  socket.on('admin_ban', async ({ adminPass, targetUsername, reason }) => {
-    if (adminPass !== 'misha777') return;
-    const target = await User.findOne({ username: new RegExp(`^${targetUsername.replace(/^@/, '')}$`, 'i') });
-    if (target) { target.banned = true; target.banReason = reason; await target.save(); io.to(target.phone).emit('banned'); }
-  });
-  socket.on('admin_abuse', async ({ adminPass }) => {
-    if (adminPass !== 'misha777') return socket.emit('toast_err', 'Неверный пароль');
-    const allUsers = await User.find({});
-    for (const u of allUsers) {
-      const gift = {
-        id: Date.now().toString() + Math.random(), name: 'Подарок Админа', emoji: '🎁',
-        bg: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)', bgName: 'Abuse', number: Math.floor(1 + Math.random() * 9999), from: '👑 Админ Абьюз'
-      };
-      u.gifts.unshift(gift);
-      await u.save();
-    }
-    io.emit('admin_abuse_started', '🚨 ВНИМАНИЕ! АДМИН АБЬЮЗ! ВСЕМ ВЫДАНЫ ПОДАРКИ! 🚨');
-    socket.emit('toast_ok', 'Админ-абьюз запущен!');
-  });
-  socket.on('admin_toggle_maintenance', async ({ adminPass }) => {
-    if (adminPass !== 'misha777') return socket.emit(
+    const user = await User.findOne({ 1
