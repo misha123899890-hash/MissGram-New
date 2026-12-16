@@ -1,149 +1,164 @@
-const socket = io();
+'const socket = io();
 
-// Состояние пользователя (сохраняем в localStorage)
-let profile = JSON.parse(localStorage.getItem('missgram_profile')) || {
+const ROOMS = [
+  { id: 'newyear', name: 'Новогодний чат', avatar: '🎄', desc: 'праздничный канал ивента' },
+  { id: 'general', name: 'Общий', avatar: '💬', desc: 'основной чат' },
+  { id: 'flood', name: 'Флудилка', avatar: '❄️', desc: 'свободное общение' }
+];
+
+const DEFAULT_AVATARS = ['🎄', '🐱', '🦊', '🐼', '🚀', '👾'];
+
+let profile = JSON.parse(localStorage.getItem('missgram_tg_profile')) || {
   userId: 'u_' + Math.random().toString(36).slice(2, 9),
   name: '',
   avatar: '🎄',
-  color: '#3b82f6',
+  color: '#3390ec',
   badge: '',
-  openedDays: [],
-  unlockedAvatars: ['🎄', '🐱', '🦊', '🐼', '🚀', '👾']
+  claimedDays: [],
+  avatars: [...DEFAULT_AVATARS]
 };
 
-let currentRoom = 'newyear'; // 'newyear' | 'general' | 'flood' | 'dm'
-let dmTarget = null; // { socketId, name }
-let historyStore = { newyear: [], general: [], flood: [], dm: {} };
-let dailyGifts = {};
+let activeChat = { type: 'room', id: 'newyear', title: 'Новогодний чат', avatar: '🎄', targetSocket: null };
+let onlineUsers = [];
+let history = { newyear: [], general: [], flood: [], dm: {} };
 let serverDay = new Date().getDate();
 
-let replyTo = null;
-let pendingImage = null;
-let soundEnabled = true;
-let snowEnabled = true;
-let typingTimeout = null;
+let replyDraft = null;
+let imageDraft = null;
+let soundOn = true;
+let snowOn = true;
+let typingTimer = null;
 
-// Элементы DOM
 const loginModal = document.getElementById('loginModal');
-const appEl = document.getElementById('app');
-const messagesContainer = document.getElementById('messagesContainer');
-const messageInput = document.getElementById('messageInput');
-const composerPreview = document.getElementById('composerPreview');
+const appShell = document.getElementById('app');
+const sidebarEl = document.getElementById('sidebar');
+const messagesList = document.getElementById('messagesList');
+const composerInput = document.getElementById('composerInput');
+const scrollBottomBtn = document.getElementById('scrollBottomBtn');
 
-// --- 1. Звуковой синтезатор (без внешних mp3 файлов) ---
-function playJingle() {
-  if (!soundEnabled) return;
+// --- Звук уведомления ---
+function playPing() {
+  if (!soundOn) return;
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(1320, ctx.currentTime + 0.12);
-    gain.gain.setValueAtTime(0.08, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+    osc.frequency.setValueAtTime(784, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(1046, ctx.currentTime + 0.1);
+    gain.gain.setValueAtTime(0.06, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start();
-    osc.stop(ctx.currentTime + 0.25);
-  } catch (e) {}
+    osc.stop(ctx.currentTime + 0.2);
+  } catch (_) {}
 }
 
-// --- 2. Падающий снег ---
-const canvas = document.getElementById('snowCanvas');
-const ctx = canvas.getContext('2d');
-let flakes = [];
+// --- Снег ---
+const snowCanvas = document.getElementById('snowCanvas');
+const snowCtx = snowCanvas.getContext('2d');
+let snowFlakes = [];
 
-function resizeSnow() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
+function initSnow() {
+  snowCanvas.width = window.innerWidth;
+  snowCanvas.height = window.innerHeight;
+  snowFlakes = Array.from({ length: 55 }, () => ({
+    x: Math.random() * snowCanvas.width,
+    y: Math.random() * snowCanvas.height,
+    r: Math.random() * 2.5 + 1,
+    v: Math.random() * 0.9 + 0.4
+  }));
 }
-window.addEventListener('resize', resizeSnow);
-resizeSnow();
+window.addEventListener('resize', initSnow);
+initSnow();
 
-for (let i = 0; i < 65; i++) {
-  flakes.push({
-    x: Math.random() * canvas.width,
-    y: Math.random() * canvas.height,
-    r: Math.random() * 3 + 1,
-    d: Math.random() * 1 + 0.5
-  });
-}
-
-function drawSnow() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (snowEnabled) {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-    ctx.beginPath();
-    flakes.forEach(f => {
-      ctx.moveTo(f.x, f.y);
-      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-      f.y += f.d;
-      f.x += Math.sin(f.y * 0.01) * 0.5;
-      if (f.y > canvas.height) { f.y = -5; f.x = Math.random() * canvas.width; }
-    });
-    ctx.fill();
+function renderSnow() {
+  snowCtx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+  if (snowOn) {
+    snowCtx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    snowCtx.beginPath();
+    for (const f of snowFlakes) {
+      snowCtx.moveTo(f.x, f.y);
+      snowCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      f.y += f.v;
+      f.x += Math.sin(f.y * 0.01) * 0.4;
+      if (f.y > snowCanvas.height) {
+        f.y = -4;
+        f.x = Math.random() * snowCanvas.width;
+      }
+    }
+    snowCtx.fill();
   }
-  requestAnimationFrame(drawSnow);
+  requestAnimationFrame(renderSnow);
 }
-drawSnow();
+renderSnow();
 
-// --- 3. Вход и профиль ---
-function saveProfile() {
-  localStorage.setItem('missgram_profile', JSON.stringify(profile));
-  document.getElementById('myAvatarDisplay').textContent = profile.avatar;
-  document.getElementById('myNameDisplay').textContent = profile.name;
-  document.getElementById('myBadgeDisplay').textContent = profile.badge || 'Участник ивента 🎄';
+// --- Профиль ---
+function persistProfile() {
+  localStorage.setItem('missgram_tg_profile', JSON.stringify(profile));
+  document.getElementById('myAvatar').textContent = profile.avatar;
+  document.getElementById('myName').textContent = profile.name || 'Пользователь';
+  document.getElementById('myBadge').textContent = profile.badge || 'В сети';
+  document.getElementById('eventProgressText').textContent =
+    `Открыто подарков: ${profile.claimedDays.length} • Нажмите, чтобы забрать`;
 }
 
-function renderAvatarPicker() {
-  const picker = document.getElementById('avatarPicker');
-  picker.innerHTML = profile.unlockedAvatars.map(av =>
-    `<button type="button" class="av-opt ${profile.avatar === av ? 'active' : ''}" data-av="${av}">${av}</button>`
+function buildAvatarPicker() {
+  const wrap = document.getElementById('avatarPicker');
+  wrap.innerHTML = profile.avatars.map(av =>
+    `<button type="button" class="av-btn ${profile.avatar === av ? 'active' : ''}" data-av="${av}">${av}</button>`
   ).join('');
-  picker.querySelectorAll('.av-opt').forEach(btn => {
+  wrap.querySelectorAll('.av-btn').forEach(btn => {
     btn.onclick = () => {
-      picker.querySelectorAll('.av-opt').forEach(b => b.classList.remove('active'));
+      wrap.querySelectorAll('.av-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       profile.avatar = btn.dataset.av;
     };
   });
 }
 
-document.querySelectorAll('.col-opt').forEach(btn => {
-  btn.onclick = () => {
-    document.querySelectorAll('.col-opt').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    profile.color = btn.dataset.col;
+document.querySelectorAll('.color-dot').forEach(dot => {
+  if (dot.dataset.col === profile.color) dot.classList.add('active');
+  dot.onclick = () => {
+    document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('active'));
+    dot.classList.add('active');
+    profile.color = dot.dataset.col;
   };
 });
 
 document.getElementById('joinBtn').onclick = () => {
   const name = document.getElementById('usernameInput').value.trim();
-  if (!name) return alert('Введи свой никнейм!');
+  if (!name) {
+    document.getElementById('usernameInput').focus();
+    return;
+  }
   profile.name = name;
-  saveProfile();
+  persistProfile();
   loginModal.classList.add('hidden');
-  appEl.classList.remove('hidden');
+  appShell.classList.remove('hidden');
   socket.emit('join', profile);
+  renderSidebar();
+  renderChat();
 };
 
-document.getElementById('editProfileBtn').onclick = () => {
+document.getElementById('profileOpenBtn').onclick = () => {
   document.getElementById('usernameInput').value = profile.name;
-  renderAvatarPicker();
+  buildAvatarPicker();
   loginModal.classList.remove('hidden');
 };
 
 if (profile.name) {
   loginModal.classList.add('hidden');
-  appEl.classList.remove('hidden');
-  saveProfile();
+  appShell.classList.remove('hidden');
+  persistProfile();
   socket.emit('join', profile);
 } else {
-  renderAvatarPicker();
+  buildAvatarPicker();
 }
 
-// --- 4. Новогодний Адвент-Календарь ---
+// --- Ежедневные подарки ---
 const eventModal = document.getElementById('eventModal');
 document.getElementById('openEventBtn').onclick = () => {
   renderCalendar();
@@ -154,335 +169,436 @@ document.getElementById('closeEventBtn').onclick = () => eventModal.classList.ad
 function renderCalendar() {
   const grid = document.getElementById('calendarGrid');
   grid.innerHTML = '';
-  for (let d = 16; d <= 31; d++) {
-    const isOpened = profile.openedDays.includes(d);
-    const isToday = d === serverDay;
-    const isLocked = d > serverDay;
+  for (let day = 16; day <= 31; day++) {
+    const claimed = profile.claimedDays.includes(day);
+    const isToday = day === serverDay;
+    const locked = day > serverDay;
 
-    const box = document.createElement('div');
-    box.className = `day-box ${isOpened ? 'opened' : ''} ${isToday ? 'today' : ''} ${isLocked ? 'locked' : ''}`;
-    box.innerHTML = `
-      <div class="day-num">${d} дек</div>
-      <div class="day-icon">${isOpened ? '✨' : (isLocked ? '🔒' : '🎁')}</div>
-      <div class="day-status">${isOpened ? 'Открыто' : (isLocked ? 'Скоро' : 'Забрать!')}</div>
+    const tile = document.createElement('div');
+    tile.className = `day-tile ${claimed ? 'claimed' : ''} ${isToday ? 'today' : ''} ${locked ? 'locked' : ''}`;
+    tile.innerHTML = `
+      <div class="day-tile-num">${day} дек</div>
+      <div class="day-tile-icon">${claimed ? '✅' : locked ? '🔒' : '🎁'}</div>
+      <div class="day-tile-state">${claimed ? 'Получено' : locked ? 'Скоро' : 'Открыть'}</div>
     `;
-
-    if (!isLocked) {
-      box.onclick = () => socket.emit('claim_gift', d);
+    if (!locked) {
+      tile.onclick = () => socket.emit('claim_gift', day);
     }
-    grid.appendChild(box);
+    grid.appendChild(tile);
   }
 }
 
 socket.on('gift_claimed', ({ day, gift }) => {
-  if (!profile.openedDays.includes(day)) {
-    profile.openedDays.push(day);
+  if (!profile.claimedDays.includes(day)) {
+    profile.claimedDays.push(day);
   }
-  if (gift.type === 'avatar' && !profile.unlockedAvatars.includes(gift.value)) {
-    profile.unlockedAvatars.push(gift.value);
+  if (gift.type === 'avatar' && !profile.avatars.includes(gift.value)) {
+    profile.avatars.push(gift.value);
     profile.avatar = gift.value;
   }
   if (gift.type === 'badge') {
     profile.badge = gift.value;
   }
-  saveProfile();
-  socket.emit('update_profile', { avatar: profile.avatar, badge: profile.badge });
+  persistProfile();
+  socket.emit('update_profile', {
+    name: profile.name,
+    avatar: profile.avatar,
+    color: profile.color,
+    badge: profile.badge
+  });
 
-  const alertEl = document.getElementById('giftAlert');
-  alertEl.classList.remove('hidden');
-  alertEl.innerHTML = `🎉 Ты получил: <strong>${gift.title}</strong> (${gift.value})!<br><small>${gift.desc} Уже применено к профилю!</small>`;
-  playJingle();
+  const alertBox = document.getElementById('giftAlert');
+  alertBox.classList.remove('hidden');
+  alertBox.innerHTML = `<b>${gift.title} (${gift.value})</b> — ${gift.desc}. Применено к вашему профилю.`;
+  playPing();
   renderCalendar();
+  renderSidebar();
 });
 
-// --- 5. Переключение комнат и ЛС ---
-document.querySelectorAll('#roomsList .chat-item').forEach(item => {
-  item.onclick = () => {
-    document.querySelectorAll('.chat-item').forEach(i => i.classList.remove('active'));
-    item.classList.add('active');
-    currentRoom = item.dataset.room;
-    dmTarget = null;
-    document.getElementById('currentChatTitle').textContent = item.querySelector('.chat-name').textContent;
-    document.getElementById('sidebar').classList.remove('open');
-    renderMessages();
-  };
+// --- Единый список чатов в стиле Telegram ---
+function getLastMessageMeta(key) {
+  const list = key.startsWith('dm:') ? (history.dm[key.slice(3)] || []) : (history[key] || []);
+  if (!list.length) return { preview: '', time: '' };
+  const last = list[list.length - 1];
+  const label = last.text || (last.image ? '📷 Фотография' : last.audio ? '🎤 Голосовое сообщение' : '');
+  return { preview: label, time: last.time || '' };
+}
+
+function renderSidebar() {
+  const query = document.getElementById('searchChatsInput').value.trim().toLowerCase();
+  const listEl = document.getElementById('chatSidebarList');
+  listEl.innerHTML = '';
+
+  const roomsLabel = document.createElement('div');
+  roomsLabel.className = 'tg-section-label';
+  roomsLabel.textContent = 'Чаты';
+  listEl.appendChild(roomsLabel);
+
+  ROOMS.filter(r => !query || r.name.toLowerCase().includes(query)).forEach(room => {
+    const isActive = activeChat.type === 'room' && activeChat.id === room.id;
+    const meta = getLastMessageMeta(room.id);
+    const row = document.createElement('div');
+    row.className = `tg-chat-row ${isActive ? 'active' : ''}`;
+    row.innerHTML = `
+      <div class="tg-avatar">${room.avatar}</div>
+      <div class="tg-row-body">
+        <div class="tg-row-top">
+          <span class="tg-row-name">${escapeHtml(room.name)}</span>
+          <span class="tg-row-time">${meta.time}</span>
+        </div>
+        <div class="tg-row-sub">${escapeHtml(meta.preview || room.desc)}</div>
+      </div>
+    `;
+    row.onclick = () => {
+      activeChat = {
+        type: 'room',
+        id: room.id,
+        title: room.name,
+        avatar: room.avatar,
+        desc: room.desc,
+        targetSocket: null
+      };
+      selectChatView();
+    };
+    listEl.appendChild(row);
+  });
+
+  const peers = onlineUsers.filter(u => u.socketId !== socket.id && (!query || u.name.toLowerCase().includes(query)));
+  const usersLabel = document.createElement('div');
+  usersLabel.className = 'tg-section-label';
+  usersLabel.textContent = `В сети (${peers.length})`;
+  listEl.appendChild(usersLabel);
+
+  peers.forEach(u => {
+    const isActive = activeChat.type === 'dm' && activeChat.targetSocket === u.socketId;
+    const meta = getLastMessageMeta('dm:' + u.socketId);
+    const row = document.createElement('div');
+    row.className = `tg-chat-row ${isActive ? 'active' : ''}`;
+    row.innerHTML = `
+      <div class="tg-avatar">
+        ${u.avatar}
+        <span class="tg-online-dot"></span>
+      </div>
+      <div class="tg-row-body">
+        <div class="tg-row-top">
+          <span class="tg-row-name">${escapeHtml(u.name)}</span>
+          <span class="tg-row-time">${meta.time}</span>
+        </div>
+        <div class="tg-row-sub">${escapeHtml(meta.preview || u.badge || 'в сети')}</div>
+      </div>
+    `;
+    row.onclick = () => {
+      activeChat = {
+        type: 'dm',
+        id: 'dm:' + u.socketId,
+        title: u.name,
+        avatar: u.avatar,
+        desc: u.badge || 'в сети',
+        targetSocket: u.socketId
+      };
+      selectChatView();
+    };
+    listEl.appendChild(row);
+  });
+}
+
+function selectChatView() {
+  document.getElementById('chatTitle').textContent = activeChat.title;
+  document.getElementById('headerAvatar').textContent = activeChat.avatar;
+  document.getElementById('chatSubtitle').textContent = activeChat.desc || '';
+  sidebarEl.classList.add('hidden-mobile');
+  renderSidebar();
+  renderChat();
+}
+
+document.getElementById('backToChatsBtn').onclick = () => {
+  sidebarEl.classList.remove('hidden-mobile');
+};
+
+document.getElementById('searchChatsInput').oninput = renderSidebar;
+
+// --- Сокеты ---
+socket.on('init_data', ({ history: serverHistory, serverDay: sDay }) => {
+  history.newyear = serverHistory.newyear || [];
+  history.general = serverHistory.general || [];
+  history.flood = serverHistory.flood || [];
+  serverDay = sDay;
+  renderSidebar();
+  renderChat();
 });
 
 socket.on('users_update', (list) => {
-  document.getElementById('onlineCount').textContent = list.length;
-  const usersList = document.getElementById('usersList');
-  usersList.innerHTML = '';
-
-  list.forEach(u => {
-    if (u.socketId === socket.id) return;
-    const div = document.createElement('div');
-    div.className = `chat-item ${currentRoom === 'dm' && dmTarget?.socketId === u.socketId ? 'active' : ''}`;
-    div.innerHTML = `
-      <div class="chat-icon">${u.avatar}<span class="online-dot"></span></div>
-      <div class="chat-info">
-        <div class="chat-name">${escapeHtml(u.name)} ${u.badge ? `<small>${u.badge}</small>` : ''}</div>
-        <div class="chat-sub">Нажмите для личного чата</div>
-      </div>
-    `;
-    div.onclick = () => {
-      document.querySelectorAll('.chat-item').forEach(i => i.classList.remove('active'));
-      div.classList.add('active');
-      currentRoom = 'dm';
-      dmTarget = u;
-      document.getElementById('currentChatTitle').textContent = `💌 ЛС: ${u.name}`;
-      document.getElementById('sidebar').classList.remove('open');
-      renderMessages();
-    };
-    usersList.appendChild(div);
-  });
-});
-
-// --- 6. Сообщения, картинки, голосовые и реакции ---
-socket.on('init_data', ({ history, gifts, serverDay: sDay }) => {
-  historyStore.newyear = history.newyear || [];
-  historyStore.general = history.general || [];
-  historyStore.flood = history.flood || [];
-  dailyGifts = gifts;
-  serverDay = sDay;
-  renderMessages();
+  onlineUsers = list;
+  renderSidebar();
 });
 
 socket.on('new_message', (msg) => {
   if (msg.room === 'dm') {
-    const peerSocket = msg.senderSocket === socket.id ? msg.targetSocket : msg.senderSocket;
-    if (!historyStore.dm[peerSocket]) historyStore.dm[peerSocket] = [];
-    historyStore.dm[peerSocket].push(msg);
-    if (currentRoom === 'dm' && dmTarget?.socketId === peerSocket) {
-      appendMessage(msg);
-    }
-  } else {
-    historyStore[msg.room].push(msg);
-    if (currentRoom === msg.room) {
-      appendMessage(msg);
-    }
+    const peer = msg.senderSocket === socket.id ? msg.targetSocket : msg.senderSocket;
+    if (!history.dm[peer]) history.dm[peer] = [];
+    history.dm[peer].push(msg);
+  } else if (history[msg.room]) {
+    history[msg.room].push(msg);
   }
 
-  if (msg.senderId !== profile.userId) playJingle();
+  renderSidebar();
+
+  const isCurrent =
+    (activeChat.type === 'room' && msg.room === activeChat.id) ||
+    (activeChat.type === 'dm' && msg.room === 'dm' &&
+      (msg.senderSocket === activeChat.targetSocket || msg.targetSocket === activeChat.targetSocket));
+
+  if (isCurrent) {
+    renderChat();
+  }
+  if (msg.senderId !== profile.userId) {
+    playPing();
+  }
 });
 
 socket.on('reaction_sync', ({ msgId, room, reactions }) => {
-  const list = historyStore[room] || [];
-  const msg = list.find(m => m.id === msgId);
-  if (msg) {
-    msg.reactions = reactions;
-    if (currentRoom === room) renderMessages();
+  const list = history[room] || [];
+  const item = list.find(m => m.id === msgId);
+  if (item) {
+    item.reactions = reactions;
+    if (activeChat.type === 'room' && activeChat.id === room) renderChat();
   }
 });
 
 socket.on('message_deleted', ({ msgId, room }) => {
   if (room === 'dm') {
-    Object.values(historyStore.dm).forEach(arr => {
-      const i = arr.findIndex(m => m.id === msgId);
-      if (i !== -1) arr.splice(i, 1);
+    Object.keys(history.dm).forEach(k => {
+      history.dm[k] = history.dm[k].filter(m => m.id !== msgId);
     });
-  } else if (historyStore[room]) {
-    historyStore[room] = historyStore[room].filter(m => m.id !== msgId);
+  } else if (history[room]) {
+    history[room] = history[room].filter(m => m.id !== msgId);
   }
-  renderMessages();
+  renderSidebar();
+  renderChat();
 });
 
-function renderMessages() {
-  messagesContainer.innerHTML = '';
-  const list = currentRoom === 'dm'
-    ? (historyStore.dm[dmTarget?.socketId] || [])
-    : (historyStore[currentRoom] || []);
-  list.forEach(appendMessage);
+// --- Рендер сообщений ---
+function getActiveMessages() {
+  if (activeChat.type === 'dm') {
+    return history.dm[activeChat.targetSocket] || [];
+  }
+  return history[activeChat.id] || [];
 }
 
-function appendMessage(msg) {
-  const isOwn = msg.senderId === profile.userId;
-  const row = document.createElement('div');
-  row.className = `msg-row ${isOwn ? 'own' : ''}`;
+function renderChat() {
+  const list = getActiveMessages();
+  messagesList.innerHTML = '';
 
-  const reactionsHtml = Object.entries(msg.reactions || {}).map(([em, users]) =>
-    `<button class="react-chip" onclick="sendReaction('${msg.id}', '${em}')">${em} ${users.length}</button>`
-  ).join('');
+  list.forEach((msg, idx) => {
+    const isOut = msg.senderId === profile.userId;
+    const prev = list[idx - 1];
+    const isGrouped = prev && prev.senderId === msg.senderId;
 
-  row.innerHTML = `
-    <div class="msg-avatar">${msg.senderAvatar}</div>
-    <div class="msg-bubble">
-      <div class="msg-author" style="color: ${isOwn ? '#fff' : msg.senderColor}">
-        <span>${escapeHtml(msg.senderName)}</span>
-        ${msg.senderBadge ? `<span class="badge-tag">${msg.senderBadge}</span>` : ''}
-      </div>
-      ${msg.replyTo ? `<div class="reply-quote">↩️ <strong>${escapeHtml(msg.replyTo.name)}:</strong> ${escapeHtml(msg.replyTo.text)}</div>` : ''}
-      ${msg.text ? `<div>${escapeHtml(msg.text)}</div>` : ''}
-      ${msg.image ? `<img src="${msg.image}" class="msg-img" />` : ''}
-      ${msg.audio ? `<audio controls src="${msg.audio}"></audio>` : ''}
-      <div class="reactions-bar">${reactionsHtml}</div>
-      <div class="msg-footer">
-        <span>${msg.time}</span>
-        <div class="msg-actions">
-          <button class="mini-btn" onclick="sendReaction('${msg.id}', '❤️')">❤️</button>
-          <button class="mini-btn" onclick="sendReaction('${msg.id}', '🎄')">🎄</button>
-          <button class="mini-btn" onclick="sendReaction('${msg.id}', '😂')">😂</button>
-          <button class="mini-btn" onclick="setReply('${escapeAttr(msg.senderName)}', '${escapeAttr(msg.text || 'Медиа')}')">↩️</button>
-          ${isOwn ? `<button class="mini-btn" onclick="deleteMsg('${msg.id}')">🗑️</button>` : ''}
+    const group = document.createElement('div');
+    group.className = `tg-msg-group ${isOut ? 'out' : ''} ${isGrouped ? 'grouped' : ''}`;
+
+    const reactionsHtml = Object.entries(msg.reactions || {}).map(([emoji, ids]) => {
+      const hasMine = ids.includes(profile.userId);
+      return `<button type="button" class="tg-react-btn ${hasMine ? 'active' : ''}" onclick="toggleReaction('${msg.id}', '${emoji}')">${emoji} ${ids.length}</button>`;
+    }).join('');
+
+    group.innerHTML = `
+      <div class="tg-msg-avatar">${msg.senderAvatar}</div>
+      <div class="tg-bubble">
+        ${!isOut && !isGrouped ? `
+          <div class="tg-sender-line" style="color:${escapeAttr(msg.senderColor || '#3390ec')}">
+            <span>${escapeHtml(msg.senderName)}</span>
+            ${msg.senderBadge ? `<span class="tg-badge-chip">${escapeHtml(msg.senderBadge)}</span>` : ''}
+          </div>
+        ` : ''}
+        ${msg.replyTo ? `
+          <div class="tg-quote">
+            <b>${escapeHtml(msg.replyTo.name)}</b>: ${escapeHtml(msg.replyTo.text)}
+          </div>
+        ` : ''}
+        ${msg.text ? `<div class="tg-msg-text">${escapeHtml(msg.text)}</div>` : ''}
+        ${msg.image ? `<img src="${msg.image}" class="tg-msg-img" alt="фото" />` : ''}
+        ${msg.audio ? `<audio controls class="tg-msg-audio" src="${msg.audio}"></audio>` : ''}
+        ${reactionsHtml ? `<div class="tg-reactions">${reactionsHtml}</div>` : ''}
+        <div class="tg-msg-meta">
+          <span class="tg-hover-tools">
+            <button type="button" class="tg-tiny-btn" onclick="toggleReaction('${msg.id}', '👍')" title="Нравится">👍</button>
+            <button type="button" class="tg-tiny-btn" onclick="toggleReaction('${msg.id}', '🎄')" title="Новогодняя реакция">🎄</button>
+            <button type="button" class="tg-tiny-btn" onclick="prepareReply('${escapeAttr(msg.senderName)}', '${escapeAttr(msg.text || 'медиафайл')}')" title="Ответить">↩</button>
+            ${isOut ? `<button type="button" class="tg-tiny-btn" onclick="removeMsg('${msg.id}')" title="Удалить">🗑</button>` : ''}
+          </span>
+          <span>${msg.time}</span>
+          ${isOut ? `<span>✓✓</span>` : ''}
         </div>
       </div>
-    </div>
-  `;
-  messagesContainer.appendChild(row);
-  messagesContainer.scrollTop = messagesContainer.scrollHeight;
+    `;
+    messagesList.appendChild(group);
+  });
+
+  messagesList.scrollTop = messagesList.scrollHeight;
 }
 
-window.sendReaction = (msgId, emoji) => {
+window.toggleReaction = (msgId, emoji) => {
   socket.emit('toggle_reaction', {
     msgId,
-    room: currentRoom,
+    room: activeChat.type === 'dm' ? 'dm' : activeChat.id,
     emoji,
-    targetSocket: dmTarget?.socketId
+    targetSocket: activeChat.targetSocket
   });
 };
 
-window.deleteMsg = (msgId) => {
+window.removeMsg = (msgId) => {
   socket.emit('delete_message', {
     msgId,
-    room: currentRoom,
-    targetSocket: dmTarget?.socketId
+    room: activeChat.type === 'dm' ? 'dm' : activeChat.id,
+    targetSocket: activeChat.targetSocket
   });
 };
 
-window.setReply = (name, text) => {
-  replyTo = { name, text: text.slice(0, 50) };
-  updatePreview();
-  messageInput.focus();
+window.prepareReply = (name, text) => {
+  replyDraft = { name, text: text.slice(0, 60) };
+  document.getElementById('replyAuthor').textContent = name;
+  document.getElementById('replyText').textContent = replyDraft.text;
+  document.getElementById('replyBar').classList.remove('hidden');
+  composerInput.focus();
 };
 
-function updatePreview() {
-  if (!replyTo && !pendingImage) {
-    composerPreview.classList.add('hidden');
-    return;
-  }
-  composerPreview.classList.remove('hidden');
-  composerPreview.innerHTML = `
-    <span>${replyTo ? `↩️ Ответ для <b>${escapeHtml(replyTo.name)}</b>: ${escapeHtml(replyTo.text)}` : '🖼️ Картинка готова к отправке'}</span>
-    <button type="button" class="mini-btn" onclick="clearPreview()">✖</button>
-  `;
-}
-
-window.clearPreview = () => {
-  replyTo = null;
-  pendingImage = null;
-  updatePreview();
+document.getElementById('cancelReplyBtn').onclick = () => {
+  replyDraft = null;
+  document.getElementById('replyBar').classList.add('hidden');
 };
 
-// Загрузка картинки
-document.getElementById('imageInput').onchange = (e) => {
+// Фото и голосовые
+document.getElementById('photoInput').onchange = (e) => {
   const file = e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
-    pendingImage = reader.result;
-    updatePreview();
+    imageDraft = reader.result;
+    document.getElementById('mediaLabel').textContent = `📷 ${file.name}`;
+    document.getElementById('mediaBar').classList.remove('hidden');
   };
   reader.readAsDataURL(file);
   e.target.value = '';
 };
 
-// Запись голосового сообщения
-let mediaRecorder = null;
-let audioChunks = [];
-const voiceBtn = document.getElementById('voiceBtn');
+document.getElementById('cancelMediaBtn').onclick = () => {
+  imageDraft = null;
+  document.getElementById('mediaBar').classList.add('hidden');
+};
 
-voiceBtn.onclick = async () => {
-  if (mediaRecorder && mediaRecorder.state === 'recording') {
-    mediaRecorder.stop();
-    voiceBtn.classList.remove('recording');
+let recorder = null;
+let chunks = [];
+const micBtn = document.getElementById('micBtn');
+
+micBtn.onclick = async () => {
+  if (recorder && recorder.state === 'recording') {
+    recorder.stop();
+    micBtn.classList.remove('recording');
     return;
   }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    mediaRecorder = new MediaRecorder(stream);
-    audioChunks = [];
-    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
-    mediaRecorder.onstop = () => {
-      const blob = new Blob(audioChunks, { type: 'audio/webm' });
+    recorder = new MediaRecorder(stream);
+    chunks = [];
+    recorder.ondataavailable = e => chunks.push(e.data);
+    recorder.onstop = () => {
+      const blob = new Blob(chunks, { type: 'audio/webm' });
       const reader = new FileReader();
       reader.onload = () => {
         socket.emit('send_message', {
-          room: currentRoom,
-          targetSocket: dmTarget?.socketId,
+          room: activeChat.type === 'dm' ? 'dm' : activeChat.id,
+          targetSocket: activeChat.targetSocket,
           audio: reader.result,
-          replyTo
+          replyTo: replyDraft
         });
-        clearPreview();
+        resetComposerDrafts();
       };
       reader.readAsDataURL(blob);
       stream.getTracks().forEach(t => t.stop());
     };
-    mediaRecorder.start();
-    voiceBtn.classList.add('recording');
-  } catch (err) {
-    alert('Нет доступа к микрофону!');
+    recorder.start();
+    micBtn.classList.add('recording');
+  } catch (_) {
+    alert('Микрофон недоступен');
   }
 };
 
-// Отправка текста/картинки
-document.getElementById('messageForm').onsubmit = (e) => {
+function resetComposerDrafts() {
+  replyDraft = null;
+  imageDraft = null;
+  document.getElementById('replyBar').classList.add('hidden');
+  document.getElementById('mediaBar').classList.add('hidden');
+}
+
+document.getElementById('composerForm').onsubmit = (e) => {
   e.preventDefault();
-  const text = messageInput.value.trim();
-  if (!text && !pendingImage) return;
+  const text = composerInput.value.trim();
+  if (!text && !imageDraft) return;
 
   socket.emit('send_message', {
-    room: currentRoom,
-    targetSocket: dmTarget?.socketId,
+    room: activeChat.type === 'dm' ? 'dm' : activeChat.id,
+    targetSocket: activeChat.targetSocket,
     text,
-    image: pendingImage,
-    replyTo
+    image: imageDraft,
+    replyTo: replyDraft
   });
 
-  messageInput.value = '';
-  clearPreview();
-  socket.emit('typing', { room: currentRoom, targetSocket: dmTarget?.socketId, isTyping: false });
+  composerInput.value = '';
+  resetComposerDrafts();
+  socket.emit('typing', {
+    room: activeChat.type === 'dm' ? 'dm' : activeChat.id,
+    targetSocket: activeChat.targetSocket,
+    isTyping: false
+  });
 };
 
-// Индикатор "печатает..."
-messageInput.oninput = () => {
-  socket.emit('typing', { room: currentRoom, targetSocket: dmTarget?.socketId, isTyping: true });
-  clearTimeout(typingTimeout);
-  typingTimeout = setTimeout(() => {
-    socket.emit('typing', { room: currentRoom, targetSocket: dmTarget?.socketId, isTyping: false });
+// Печатает...
+composerInput.oninput = () => {
+  socket.emit('typing', {
+    room: activeChat.type === 'dm' ? 'dm' : activeChat.id,
+    targetSocket: activeChat.targetSocket,
+    isTyping: true
+  });
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => {
+    socket.emit('typing', {
+      room: activeChat.type === 'dm' ? 'dm' : activeChat.id,
+      targetSocket: activeChat.targetSocket,
+      isTyping: false
+    });
   }, 1500);
 };
 
 socket.on('user_typing', ({ room, fromSocket, name, isTyping }) => {
-  const isMatch = (room === 'dm' && currentRoom === 'dm' && dmTarget?.socketId === fromSocket) || (room === currentRoom && room !== 'dm');
-  if (!isMatch) return;
-  document.getElementById('typingIndicator').textContent = isTyping ? `${name} печатает...` : '';
+  const match =
+    (room === 'dm' && activeChat.type === 'dm' && activeChat.targetSocket === fromSocket) ||
+    (room !== 'dm' && activeChat.type === 'room' && activeChat.id === room);
+  if (!match) return;
+  document.getElementById('chatSubtitle').textContent = isTyping ? `${name} печатает...` : (activeChat.desc || '');
 });
 
-// Переключатели темы, звука, снега и мобильного меню
-document.getElementById('themeToggleBtn').onclick = (e) => {
+// Кнопка прокрутки вниз
+messagesList.onscroll = () => {
+  const nearBottom = messagesList.scrollHeight - messagesList.scrollTop - messagesList.clientHeight < 120;
+  scrollBottomBtn.classList.toggle('hidden', nearBottom);
+};
+scrollBottomBtn.onclick = () => {
+  messagesList.scrollTop = messagesList.scrollHeight;
+};
+
+// Переключатели темы, звука, снега
+document.getElementById('themeBtn').onclick = (e) => {
   const html = document.documentElement;
-  const isDark = html.getAttribute('data-theme') === 'dark';
-  html.setAttribute('data-theme', isDark ? 'light' : 'dark');
-  e.target.textContent = isDark ? '🌙' : '☀️';
+  const dark = html.getAttribute('data-theme') === 'dark';
+  html.setAttribute('data-theme', dark ? 'light' : 'dark');
+  e.target.textContent = dark ? '🌙' : '☀️';
 };
 
-document.getElementById('soundToggleBtn').onclick = (e) => {
-  soundEnabled = !soundEnabled;
-  e.target.textContent = soundEnabled ? '🔔' : '🔕';
+document.getElementById('soundBtn').onclick = (e) => {
+  soundOn = !soundOn;
+  e.target.textContent = soundOn ? '🔔' : '🔕';
 };
 
-document.getElementById('snowToggleBtn').onclick = (e) => {
-  snowEnabled = !snowEnabled;
-  e.target.style.opacity = snowEnabled ? '1' : '0.4';
-};
-
-document.getElementById('mobileMenuBtn').onclick = () => {
-  document.getElementById('sidebar').classList.toggle('open');
-};
-
-function escapeHtml(str) {
-  return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-}
-function escapeAttr(str) {
-  return String(str).replace(/'/g, "\\'").replace(/\n/g, ' ');
-  }
-  
+document.getElementById('snowBtn').onclick = (e) => {
+ 
