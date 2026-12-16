@@ -1,358 +1,202 @@
 const express = require('express');
 const http = require('http');
-const path = require('path');
-const mongoose = require('mongoose');
 const { Server } = require('socket.io');
+const path = require('path');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
-
-const ADMIN_SECRET = 'misha777';
-let isMaintenanceMode = false;
-
-mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 5000, socketTimeoutMS: 45000 })
-  .then(() => console.log('✅ MongoDB подключена!'))
-  .catch(err => console.error('❌ Ошибка MongoDB:', err));
-
-mongoose.connection.on('disconnected', () => {
-  setTimeout(() => mongoose.connect(process.env.MONGODB_URI), 3000);
+const io = new Server(server, {
+  maxHttpBufferSize: 1e7 // До 10 МБ для картинок и голосовых
 });
 
-// --- СХЕМЫ ---
-const giftItemSchema = new mongoose.Schema({
-  id: String, name: String, emoji: String, bg: String, bgName: String, number: Number, from: String,
-  image: String, isOnSale: { type: Boolean, default: false }, price: { type: Number, default: 0 }
-}, { _id: false });
+app.use(express.static(path.join(__dirname)));
 
-const storySchema = new mongoose.Schema({ text: String, createdAt: { type: Date, default: Date.now } }, { _id: false });
+// Хранилище в памяти (история сообщений по комнатам и активные пользователи)
+const users = new Map(); // socket.id -> userData
+const roomHistory = {
+  'newyear': [],
+  'general': [],
+  'flood': []
+};
+const MAX_HISTORY = 60;
 
-const userSchema = new mongoose.Schema({
-  phone: { type: String, unique: true, required: true },
-  deviceId: { type: String, default: '' },
-  firstName: { type: String, default: 'User' }, lastName: { type: String, default: '' },
-  username: { type: String, unique: true, sparse: true }, bio: { type: String, default: '' },
-  password: { type: String, default: '' },
-  stars: { type: Number, default: 500 }, ton: { type: Number, default: 0 },
-  gifts: { type: [giftItemSchema], default: [] },
-  frozen: { type: Boolean, default: false }, banned: { type: Boolean, default: false }, banReason: { type: String, default: '' },
-  avatar: { type: String, default: '' }, avatarColor: { type: String, default: '#7c3aed' },
-  role: { type: String, default: 'user' },
-  verified: { type: Boolean, default: false }, premium: { type: Boolean, default: false },
-  xp: { type: Number, default: 0 }, level: { type: Number, default: 1 },
-  lastSeen: { type: Date, default: Date.now },
-  hidePhone: { type: Boolean, default: false },
-  snowmanGift: { type: Boolean, default: false },
-  newYearBadge: { type: Boolean, default: false },
-  battlePassPremium: { type: Boolean, default: false },
-  battlePassClaimed: { type: Boolean, default: false },
-  battlePassPremiumClaimed: { type: Boolean, default: false },
-  stories: { type: [storySchema], default: [] },
-  clickerScore: { type: Number, default: 0 },
-  messagesCount: { type: Number, default: 0 },
-  gamesPlayed: { type: Number, default: 0 },
-  friends: { type: [String], default: [] }
-});
+// Подарки по дням месяца (16..31 декабря + бонусные)
+const DAILY_GIFTS = {
+  16: { id: 'g16', title: 'Снежинка-новичок', type: 'badge', value: '❄️ Снежинка', desc: 'Редкий зимний статус рядом с ником!' },
+  17: { id: 'g17', title: 'Аватар: Снеговик', type: 'avatar', value: '⛄', desc: 'Новый праздничный аватар для профиля!' },
+  18: { id: 'g18', title: 'Бейдж: Мандаринка', type: 'badge', value: '🍊 Мандаринка', desc: 'Запах Нового года в каждом сообщении!' },
+  19: { id: 'g19', title: 'Аватар: Северный Олень', type: 'avatar', value: '🦌', desc: 'Помощник Санты теперь на твоей аватарке!' },
+  20: { id: 'g20', title: 'Бейдж: Ёлочка', type: 'badge', value: '🎄 Ёлочка', desc: 'Праздничный значок у твоего имени!' },
+  21: { id: 'g21', title: 'Аватар: Пингвинёнок', type: 'avatar', value: '🐧', desc: 'Зимний гость с Южного полюса!' },
+  22: { id: 'g22', title: 'Бейдж: Хлопушка', type: 'badge', value: '🎉 Хлопушка', desc: 'Взрыв праздничного настроения!' },
+  23: { id: 'g23', title: 'Аватар: Эльф', type: 'avatar', value: '🧝', desc: 'Мастер новогодних подарков!' },
+  24: { id: 'g24', title: 'Бейдж: Подарок', type: 'badge', value: '🎁 Сюрприз', desc: 'Твой профиль украшен подарком!' },
+  25: { id: 'g25', title: 'Аватар: Пряник', type: 'avatar', value: '🍪', desc: 'Сладкий имбирный человечек!' },
+  26: { id: 'g26', title: 'Бейдж: Звезда', type: 'badge', value: '⭐ Звезда', desc: 'Сияй ярче всех в чате!' },
+  27: { id: 'g27', title: 'Аватар: Белый Мишка', type: 'avatar', value: '🐻‍❄️', desc: 'Уютный полярный медведь!' },
+  28: { id: 'g28', title: 'Бейдж: Фейерверк', type: 'badge', value: '🎆 Салют', desc: 'Обратный отсчёт уже начался!' },
+  29: { id: 'g29', title: 'Аватар: Снегурочка', type: 'avatar', value: '👸', desc: 'Волшебный зимний образ!' },
+  30: { id: 'g30', title: 'Аватар: Санта Клаус', type: 'avatar', value: '🎅', desc: 'Легендарный аватар главного волшебника!' },
+  31: { id: 'g31', title: 'Легенда 2027', type: 'badge', value: '👑 2027 VIP', desc: 'Главный новогодний титул MissGram!' }
+};
 
-const chatSchema = new mongoose.Schema({
-  chatId: { type: String, unique: true, required: true },
-  type: { type: String, enum: ['global', 'private', 'group', 'channel'], required: true },
-  title: String, avatar: String, username: { type: String, sparse: true }, ownerPhone: String, participants: [String],
-  lastMessage: { type: String, default: '' }, lastTime: { type: String, default: '' }
-});
-
-const messageSchema = new mongoose.Schema({
-  chatId: { type: String, required: true, index: true },
-  senderPhone: String, senderName: String, senderUsername: String,
-  text: String, time: String, createdAt: { type: Date, default: Date.now },
-  reactions: { type: Object, default: {} },
-  replyTo: { type: String, default: null }
-});
-
-const User = mongoose.model('User', userSchema);
-const Chat = mongoose.model('Chat', chatSchema);
-const Message = mongoose.model('Message', messageSchema);
-
-// --- NFT LIST ---
-const NFT_LIST = [
-  { name: 'Plush Pepe', emoji: '🐸', price: 1000, image: 'https://i.postimg.cc/XXXXX/pepe.jpg' },
-  { name: 'Durov\'s Cap', emoji: '🧢', price: 1500, image: 'https://i.postimg.cc/XXXXX/cap.jpg' },
-  { name: 'Heart Locket', emoji: '💖', price: 2000, image: 'https://i.postimg.cc/XXXXX/heart.jpg' },
-  { name: 'Algorithm Cup', emoji: '🏆', price: 2500, image: 'https://i.postimg.cc/XXXXX/cup.jpg' },
-  { name: 'Intelligence Cup', emoji: '🧠', price: 3000, image: 'https://i.postimg.cc/XXXXX/brain.jpg' },
-  { name: 'Resistance Dog', emoji: '🐶', price: 3500, image: 'https://i.postimg.cc/XXXXX/dog.jpg' },
-  { name: 'Precious Peach', emoji: '🍑', price: 4000, image: 'https://i.postimg.cc/XXXXX/peach.jpg' },
-  { name: 'Scared Cat', emoji: '🙀', price: 4500, image: 'https://i.postimg.cc/XXXXX/cat.jpg' },
-  { name: 'Durov\'s Glasses', emoji: '🕶️', price: 5000, image: 'https://i.postimg.cc/XXXXX/glasses.jpg' },
-  { name: 'Loot Bag', emoji: '💰', price: 5500, image: 'https://i.postimg.cc/XXXXX/bag.jpg' },
-  { name: 'Heroic Helmet', emoji: '🪖', price: 6000, image: 'https://i.postimg.cc/XXXXX/helmet.jpg' },
-  { name: 'Astral Shard', emoji: '🌌', price: 6500, image: 'https://i.postimg.cc/XXXXX/shard.jpg' },
-  { name: 'Gem Signet', emoji: '💎', price: 7000, image: 'https://i.postimg.cc/XXXXX/signet.jpg' },
-  { name: 'Mighty Arm', emoji: '💪', price: 7500, image: 'https://i.postimg.cc/XXXXX/arm.jpg' },
-  { name: 'Nail Bracelet', emoji: '📿', price: 8000, image: 'https://i.postimg.cc/XXXXX/bracelet.jpg' },
-  { name: 'Westside Sign', emoji: '🤟', price: 8500, image: 'https://i.postimg.cc/XXXXX/sign.jpg' },
-  { name: 'Hoarse Horse', emoji: '🐴', price: 9000, image: 'https://i.postimg.cc/XXXXX/horse.jpg' },
-  { name: 'Chill Flame', emoji: '🔥', price: 9500, image: 'https://i.postimg.cc/XXXXX/flame.jpg' },
-  { name: 'Snoop Dogg', emoji: '🐕', price: 10000, image: 'https://i.postimg.cc/XXXXX/snoop.jpg' },
-  { name: 'Snoop Cigar', emoji: '🚬', price: 10500, image: 'https://i.postimg.cc/XXXXX/cigar.jpg' },
-  { name: 'UFC Strike', emoji: '🥊', price: 11000, image: 'https://i.postimg.cc/XXXXX/ufc.jpg' },
-  { name: 'Khabib\'s Papakha', emoji: '🎩', price: 11500, image: 'https://i.postimg.cc/XXXXX/papakha.jpg' },
-  { name: 'Neko Helmet', emoji: '🐱', price: 12000, image: 'https://i.postimg.cc/XXXXX/neko.jpg' },
-  { name: 'Bonded Ring', emoji: '💍', price: 12500, image: 'https://i.postimg.cc/XXXXX/ring.jpg' },
-  { name: 'Low Rider', emoji: '🚗', price: 13000, image: 'https://i.postimg.cc/XXXXX/car.jpg' },
-  { name: 'Vintage Cigar', emoji: '💨', price: 13500, image: 'https://i.postimg.cc/XXXXX/vintage.jpg' },
-  { name: 'Swiss Watch', emoji: '⌚', price: 14000, image: 'https://i.postimg.cc/XXXXX/watch.jpg' },
-  { name: 'Electric Skull', emoji: '💀', price: 14500, image: 'https://i.postimg.cc/XXXXX/skull.jpg' },
-  { name: 'Ion Gem', emoji: '💠', price: 15000, image: 'https://i.postimg.cc/XXXXX/ion.jpg' },
-  { name: 'Signet Ring', emoji: '💍', price: 15500, image: 'https://i.postimg.cc/XXXXX/signet2.jpg' },
-  { name: 'Sakura Flower', emoji: '🌸', price: 16000, image: 'https://i.postimg.cc/XXXXX/sakura.jpg' },
-  { name: 'Mad Pumpkin', emoji: '🎃', price: 16500, image: 'https://i.postimg.cc/XXXXX/pumpkin.jpg' },
-  { name: 'Skull Flower', emoji: '🌺', price: 17000, image: 'https://i.postimg.cc/XXXXX/skullflower.jpg' },
-  { name: 'Kissed Frog', emoji: '🐸', price: 17500, image: 'https://i.postimg.cc/XXXXX/kissedfrog.jpg' },
-  { name: 'Toy Bear', emoji: '🧸', price: 18000, image: 'https://i.postimg.cc/XXXXX/bear.jpg' },
-  { name: 'Witch Hat', emoji: '🧙', price: 18500, image: 'https://i.postimg.cc/XXXXX/witch.jpg' },
-  { name: 'Instant Ramen', emoji: '🍜', price: 19000, image: 'https://i.postimg.cc/XXXXX/ramen.jpg' },
-  { name: 'Vice Cream', emoji: '🍦', price: 19500, image: 'https://i.postimg.cc/XXXXX/cream.jpg' },
-  { name: 'Pool Float', emoji: '🏊', price: 20000, image: 'https://i.postimg.cc/XXXXX/float.jpg' },
-  { name: 'Homemade Cake', emoji: '🍰', price: 20500, image: 'https://i.postimg.cc/XXXXX/cake.jpg' },
-  { name: 'Desk Calendar', emoji: '📅', price: 21000, image: 'https://i.postimg.cc/XXXXX/calendar.jpg' },
-  { name: 'B-Day Candle', emoji: '🕯️', price: 21500, image: 'https://i.postimg.cc/XXXXX/candle.jpg' },
-  { name: 'Lol Pop', emoji: '🍭', price: 22000, image: 'https://i.postimg.cc/XXXXX/pop.jpg' },
-  { name: 'Cookie Heart', emoji: '🍪', price: 22500, image: 'https://i.postimg.cc/XXXXX/cookie.jpg' },
-  { name: 'Evil Eye', emoji: '🧿', price: 23000, image: 'https://i.postimg.cc/XXXXX/eye.jpg' },
-  { name: 'Снеговик 2027', emoji: '⛄', price: 500, image: 'https://i.postimg.cc/rpk4HBqF/fb3384b6cb5396e267b6825d56db62f0.jpg' },
-  { name: 'Ёлка 2027', emoji: '🎄', price: 1000, image: 'https://i.postimg.cc/NjTTpsvg/9b652fe11b2ccf7521b93408c0f85457.jpg' },
-  { name: 'Подарок 2027', emoji: '🎁', price: 2000, image: 'https://i.postimg.cc/RZffXSxN/9fb22e6864d97e911556cdab466903a3.jpg' },
-  { name: 'Дед Мороз 2027', emoji: '🎅', price: 5000, image: 'https://i.postimg.cc/43gc0DXf/a9399d55b3dc77b7435cf5abaae8fb33.jpg' }
-];
-
-async function init() {
-  if (!await Chat.findOne({ chatId: 'global' })) {
-    await Chat.create({ chatId: 'global', type: 'global', title: 'MissGram Global', avatar: '', participants: [], lastMessage: 'Добро пожаловать!', lastTime: '12:00' });
-  }
+function getDefaultGift(day) {
+  return DAILY_GIFTS[day] || {
+    id: `g${day}`,
+    title: `Зимний сувенир #${day}`,
+    type: 'badge',
+    value: '✨ Зимний гость',
+    desc: 'Специальный подарок новогоднего сезона!'
+  };
 }
-init();
 
-app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
-app.use(express.static(__dirname));
-
-const pendingCodes = {};
-function normalizePhone(phone) { return String(phone || '').replace(/[^\d+]/g, ''); }
-async function getUserChats(phone) { return await Chat.find({ $or: [{ type: { $in: ['global', 'group', 'channel'] } }, { participants: phone }] }).sort({ updatedAt: -1 }).lean(); }
-async function publicUsers() { return await User.find({}, 'phone firstName lastName username gifts bio frozen banned role avatar avatarColor verified premium lastSeen level stories friends').lean(); }
+function broadcastUsers() {
+  const list = Array.from(users.values());
+  io.emit('users_update', list);
+}
 
 io.on('connection', (socket) => {
+  // Вход пользователя
+  socket.on('join', (profile) => {
+    const user = {
+      socketId: socket.id,
+      userId: profile.userId || socket.id,
+      name: (profile.name || 'Гость').slice(0, 20),
+      avatar: profile.avatar || '🎄',
+      color: profile.color || '#3b82f6',
+      badge: profile.badge || '',
+      snowflakes: profile.snowflakes || 0
+    };
+    users.set(socket.id, user);
+    socket.join('newyear');
 
-  socket.on('request_code', ({ phone }) => {
-    const cleanPhone = normalizePhone(phone);
-    if (cleanPhone.length < 5) return socket.emit('auth_err', 'Введите корректный номер');
-    const code = Math.floor(10000 + Math.random() * 90000).toString();
-    pendingCodes[cleanPhone] = code;
-    socket.emit('code_sent', { phone: cleanPhone, demoCode: code });
+    // Отправляем историю всех комнат и каталог подарков
+    socket.emit('init_data', {
+      history: roomHistory,
+      gifts: DAILY_GIFTS,
+      serverDay: new Date().getDate()
+    });
+
+    broadcastUsers();
   });
 
-  socket.on('verify_code', async ({ phone, code, deviceId }) => {
-    const cleanPhone = normalizePhone(phone);
-    if (!pendingCodes[cleanPhone] || pendingCodes[cleanPhone] !== String(code).trim()) return socket.emit('auth_err', 'Неверный код');
-    delete pendingCodes[cleanPhone];
-    const user = await User.findOne({ phone: cleanPhone });
-    if (user) {
-      if (user.banned) return socket.emit('auth_err', `Забанен навсегда. Причина: ${user.banReason}`);
-      if (user.frozen) return socket.emit('account_frozen');
-      if (isMaintenanceMode && user.role !== 'dev' && user.role !== 'admin') return socket.emit('auth_err', 'Технические работы');
-      user.deviceId = deviceId || user.deviceId;
-      user.lastSeen = Date.now();
-      await user.save();
-      if (user.password) {
-        io.to(cleanPhone).emit('toast_err', '⚠️ Кто-то пытается войти!');
-        return socket.emit('need_password', { phone: cleanPhone });
+  // Обновление профиля (смена аватара/бейджа после подарка)
+  socket.on('update_profile', (updates) => {
+    const user = users.get(socket.id);
+    if (!user) return;
+    Object.assign(user, updates);
+    users.set(socket.id, user);
+    broadcastUsers();
+  });
+
+  // Открытие ежедневного подарка
+  socket.on('claim_gift', (day) => {
+    const gift = getDefaultGift(day);
+    socket.emit('gift_claimed', { day, gift });
+  });
+
+  // Отправка сообщения (в комнату или ЛС)
+  socket.on('send_message', (data) => {
+    const sender = users.get(socket.id);
+    if (!sender) return;
+
+    const msg = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      senderId: sender.userId,
+      senderSocket: socket.id,
+      senderName: sender.name,
+      senderAvatar: sender.avatar,
+      senderColor: sender.color,
+      senderBadge: sender.badge,
+      room: data.room, // 'newyear' | 'general' | 'flood' | 'dm'
+      targetSocket: data.targetSocket || null,
+      text: (data.text || '').slice(0, 2000),
+      image: data.image || null,
+      audio: data.audio || null,
+      replyTo: data.replyTo || null,
+      time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
+      reactions: {}
+    };
+
+    if (msg.room === 'dm' && msg.targetSocket) {
+      // Личное сообщение: отправляем получателю и себе
+      io.to(msg.targetSocket).emit('new_message', msg);
+      socket.emit('new_message', msg);
+    } else if (roomHistory[msg.room]) {
+      roomHistory[msg.room].push(msg);
+      if (roomHistory[msg.room].length > MAX_HISTORY) {
+        roomHistory[msg.room].shift();
       }
-      socket.join(cleanPhone);
-      const chats = await getUserChats(cleanPhone);
-      const users = await publicUsers();
-      socket.emit('auth_ok', { user: user.toObject(), chats, users });
-    } else {
-      socket.emit('need_register', { phone: cleanPhone });
+      io.emit('new_message', msg);
     }
   });
 
-  socket.on('verify_password', async ({ phone, password }) => {
-    const cleanPhone = normalizePhone(phone);
-    const user = await User.findOne({ phone: cleanPhone });
-    if (!user) return socket.emit('auth_err', 'Пользователь не найден');
-    if (user.banned) return socket.emit('auth_err', `Забанен навсегда. Причина: ${user.banReason}`);
-    if (user.password !== (password || '').trim()) return socket.emit('auth_err', 'Неверный пароль');
-    if (user.frozen) return socket.emit('account_frozen');
-    if (isMaintenanceMode && user.role !== 'dev' && user.role !== 'admin') return socket.emit('auth_err', 'Технические работы');
-    user.lastSeen = Date.now();
-    await user.save();
-    socket.join(cleanPhone);
-    const chats = await getUserChats(cleanPhone);
-    const users = await publicUsers();
-    socket.emit('auth_ok', { user: user.toObject(), chats, users });
-  });
-
-  socket.on('auto_login', async ({ phone }) => {
-    if (!phone) return;
-    try {
-      await new Promise(r => setTimeout(r, 1500));
-      const user = await User.findOne({ phone });
-      if (user) {
-        if (user.banned) return socket.emit('auth_err', `Забанен навсегда`);
-        if (user.frozen) return socket.emit('account_frozen');
-        if (isMaintenanceMode && user.role !== 'dev' && user.role !== 'admin') return socket.emit('auth_err', 'Технические работы');
-        user.lastSeen = Date.now();
-        await user.save();
-        socket.join(phone);
-        const chats = await getUserChats(phone);
-        const users = await publicUsers();
-        socket.emit('auth_ok', { user: user.toObject(), chats, users });
-      } else socket.emit('auto_login_failed');
-    } catch (err) { socket.emit('auto_login_failed'); }
-  });
-
-  socket.on('complete_register', async ({ phone, firstName, lastName, username, password, deviceId }) => {
-    try {
-      if (deviceId && await User.findOne({ deviceId, banned: true })) return socket.emit('auth_err', 'Устройство заблокировано.');
-      if (await User.findOne({ username: new RegExp(`^${username}$`, 'i') })) return socket.emit('auth_err', 'Username занят');
-      const user = await User.create({ phone, firstName, lastName, username, password, deviceId });
-      socket.join(phone);
-      const chats = await getUserChats(phone);
-      const users = await publicUsers();
-      io.emit('users_updated', users);
-      socket.emit('auth_ok', { user: user.toObject(), chats, users });
-    } catch (e) { socket.emit('auth_err', 'Ошибка'); }
-  });
-
-  socket.on('load_messages', async ({ chatId }) => {
-    const msgs = await Message.find({ chatId }).sort({ _id: -1 }).limit(100).lean();
-    socket.emit('chat_messages', { chatId, messages: msgs.reverse() });
-  });
-
-  socket.on('send_message', async ({ chatId, senderPhone, text, replyTo }) => {
-    const user = await User.findOne({ phone: senderPhone });
-    const chat = await Chat.findOne({ chatId });
-    if (!user || !chat || !text.trim() || user.frozen) return;
-    user.xp += 15;
-    if (user.xp >= user.level * 100) { user.level += 1; user.xp = 0; }
-    user.messagesCount += 1;
-    user.lastSeen = Date.now();
-    await user.save();
-    const time = new Date().toTimeString().slice(0, 5);
-    const msg = await Message.create({ chatId, senderPhone, senderName: `${user.firstName} ${user.lastName}`.trim(), senderUsername: user.username, text: text.trim(), time, replyTo: replyTo || null });
-    chat.lastMessage = text.trim(); chat.lastTime = time;
-    await chat.save();
-    io.emit('new_message', msg.toObject());
-  });
-
-  socket.on('add_reaction', async ({ msgId, reaction }) => {
-    const msg = await Message.findById(msgId);
-    if (!msg) return;
-    if (!msg.reactions) msg.reactions = {};
-    if (!msg.reactions[reaction]) msg.reactions[reaction] = 0;
-    msg.reactions[reaction] += 1;
-    await msg.save();
-    io.emit('reaction_updated', { msgId, reactions: msg.reactions });
-  });
-
-  socket.on('delete_message', async ({ msgId, phone }) => {
-    const msg = await Message.findById(msgId);
-    if (!msg) return;
-    if (msg.senderPhone !== phone) return socket.emit('toast_err', 'Это не ваше сообщение');
-    await Message.findByIdAndDelete(msgId);
-    io.emit('message_deleted', msgId);
-  });
-
-  socket.on('open_private_chat', async ({ myPhone, targetUsername }) => {
-    const me = await User.findOne({ phone: myPhone });
-    const target = await User.findOne({ username: targetUsername.replace(/^@/, '') });
-    if (!me || !target || me.phone === target.phone) return;
-    const pair = [me.phone, target.phone].sort();
-    const chatId = `pm_${pair[0]}_${pair[1]}`;
-    let chat = await Chat.findOne({ chatId });
-    if (!chat) chat = await Chat.create({ chatId, type: 'private', title: target.firstName, participants: pair, lastMessage: 'Чат создан', lastTime: new Date().toTimeString().slice(0, 5) });
-    io.to(me.phone).emit('chat_created', chat.toObject());
-    io.to(target.phone).emit('chat_created', chat.toObject());
-    socket.emit('force_open_chat', chat.toObject());
-  });
-
-  socket.on('buy_nft', async ({ phone, itemName, itemEmoji, itemPrice, itemImage }) => {
-    const user = await User.findOne({ phone });
-    if (!user || user.stars < itemPrice) return socket.emit('toast_err', 'Недостаточно Stars');
-    user.stars -= itemPrice;
-    const nft = { id: Date.now().toString(), name: itemName, emoji: itemEmoji, bg: 'linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)', bgName: 'Winter', image: itemImage, number: Math.floor(1 + Math.random() * 9999), from: 'Куплено в магазине' };
-    user.gifts.unshift(nft);
-    user.gamesPlayed += 1;
-    await user.save();
-    io.to(user.phone).emit('user_updated', user.toObject());
-    socket.emit('toast_ok', `Куплено: ${itemName}`);
-  });
-
-  socket.on('add_friend', async ({ phone, friendUsername }) => {
-    const user = await User.findOne({ phone });
-    const friend = await User.findOne({ username: friendUsername.replace(/^@/, '') });
-    if (!user || !friend || user.phone === friend.phone) return socket.emit('toast_err', 'Нельзя добавить');
-    if (user.friends.includes(friend.phone)) return socket.emit('toast_err', 'Уже в друзьях');
-    user.friends.push(friend.phone);
-    await user.save();
-    socket.emit('toast_ok', `Вы добавили @${friend.username} в друзья`);
-  });
-
-  socket.on('guess_number', async ({ phone, number }) => {
-    const user = await User.findOne({ phone });
+  // Реакции на сообщения
+  socket.on('toggle_reaction', ({ msgId, room, emoji, targetSocket }) => {
+    const user = users.get(socket.id);
     if (!user) return;
-    const secret = Math.floor(Math.random() * 10) + 1;
-    user.gamesPlayed += 1;
-    if (Number(number) === secret) {
-      user.stars += 100;
-      await user.save();
-      io.to(user.phone).emit('user_updated', user.toObject());
-      socket.emit('toast_ok', `🎉 Угадал! Это было ${secret}. +100 Stars`);
+
+    if (room === 'dm') {
+      io.to(targetSocket).emit('reaction_updated', { msgId, room, emoji, userId: user.userId });
+      socket.emit('reaction_updated', { msgId, room, emoji, userId: user.userId });
+      return;
+    }
+
+    const list = roomHistory[room];
+    if (!list) return;
+    const msg = list.find(m => m.id === msgId);
+    if (!msg) return;
+
+    if (!msg.reactions[emoji]) msg.reactions[emoji] = [];
+    const idx = msg.reactions[emoji].indexOf(user.userId);
+    if (idx === -1) {
+      msg.reactions[emoji].push(user.userId);
     } else {
-      await user.save();
-      socket.emit('toast_err', `😔 Не угадал. Было ${secret}`);
+      msg.reactions[emoji].splice(idx, 1);
+      if (msg.reactions[emoji].length === 0) delete msg.reactions[emoji];
     }
+
+    io.emit('reaction_sync', { msgId, room, reactions: msg.reactions });
   });
 
-  socket.on('play_dice', async ({ phone }) => {
-    const user = await User.findOne({ phone });
-    if (!user || user.stars < 50) return socket.emit('toast_err', 'Недостаточно Stars (нужно 50)');
-    user.stars -= 50;
-    user.gamesPlayed += 1;
-    const bot = Math.floor(Math.random() * 6) + 1;
-    const player = Math.floor(Math.random() * 6) + 1;
-    if (player > bot) { user.stars += 100; socket.emit('toast_ok', `🎲 Вы выиграли! ${player} > ${bot} (+100 ⭐)`); }
-    else if (player < bot) { socket.emit('toast_err', `🎲 Вы проиграли... ${player} < ${bot}`); }
-    else { user.stars += 50; socket.emit('toast_ok', `🎲 Ничья! ${player} = ${bot}`); }
-    await user.save();
-    io.to(user.phone).emit('user_updated', user.toObject());
-  });
-
-  socket.on('open_container', async ({ phone }) => {
-    const user = await User.findOne({ phone });
-    if (!user || user.stars < 500) return socket.emit('toast_err', 'Недостаточно Stars (нужно 500)');
-    user.stars -= 500;
-    user.gamesPlayed += 1;
-    const nft = NFT_LIST[Math.floor(Math.random() * NFT_LIST.length)];
-    const gift = { id: Date.now().toString(), name: nft.name, emoji: nft.emoji, bg: 'linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)', bgName: 'Winter', image: nft.image, number: Math.floor(1 + Math.random() * 9999), from: 'Контейнер' };
-    user.gifts.unshift(gift);
-    await user.save();
-    io.to(user.phone).emit('user_updated', user.toObject());
-    socket.emit('toast_ok', `🎁 Вы выиграли: ${nft.name}!`);
-  });
-
-  socket.on('buy_battle_pass', async ({ phone, premium }) => {
-    const user = await User.findOne({ phone });
+  // Удаление своего сообщения
+  socket.on('delete_message', ({ msgId, room, targetSocket }) => {
+    const user = users.get(socket.id);
     if (!user) return;
-    if (premium) {
-      if (user.stars < 10000) return socket.emit('toast_err', 'Недостаточно Stars (нужно 10000)');
-      user.stars -= 10000;
-      user.battlePassPremium = true;
+
+    if (room === 'dm') {
+      io.to(targetSocket).emit('message_deleted', { msgId, room });
+      socket.emit('message_deleted', { msgId, room });
+      return;
     }
-    await user.save();
-    io.to(user.phone).emit('user_updated', user.toObject());
-    socket.emit('toast_ok', premium ? 'Премиум Батл Пасс куплен!' : 'Батл Пасс куплен!');
+
+    const list = roomHistory[room];
+    if (!list) return;
+    const idx = list.findIndex(m => m.id === msgId && m.senderId === user.userId);
+    if (idx !== -1) {
+      list.splice(idx, 1);
+      io.emit('message_deleted', { msgId, room });
+    }
   });
 
-  socket.on('claim_battle_pass', async ({ phone }) => {
-    const user = await User.findOne({ phone });
+  // Индикатор "печатает..."
+  socket.on('typing', ({ room, targetSocket, isTyping }) => {
+    const user = users.get(socket.id);
+    if (!user) return;
+    if (room === 'dm' && targetSocket) {
+      io.to(targetSocket).emit('user_typing', { room: 'dm', fromSocket: socket.id, name: user.name, isTyping });
+    } else {
+      socket.broadcast.emit('user_typing', { room, name: user.name, isTyping });
+    }
+  });
+
+  socket.on('disconnect', () => {
+    users.delete(socket.id);
+    broadcastUsers();
+  });
+});
+
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+  console.log(`MissGram New Year Edition запущен на порту ${PORT}`);
+});
