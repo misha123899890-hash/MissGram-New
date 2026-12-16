@@ -55,7 +55,7 @@ const userSchema = new mongoose.Schema({
 });
 
 const chatSchema = new mongoose.Schema({
-  chatId: { type: String, unique: true, required: true }, 
+  chatId: { type: String, unique: true, required: true },
   type: { type: String, enum: ['global', 'private', 'group', 'channel'], required: true },
   title: String, avatar: String, username: { type: String, sparse: true }, ownerPhone: String, participants: [String],
   lastMessage: { type: String, default: '' }, lastTime: { type: String, default: '' }
@@ -73,7 +73,7 @@ const User = mongoose.model('User', userSchema);
 const Chat = mongoose.model('Chat', chatSchema);
 const Message = mongoose.model('Message', messageSchema);
 
-// --- NFT LIST (49 шт) ---
+// --- NFT LIST ---
 const NFT_LIST = [
   { name: 'Plush Pepe', emoji: '🐸', price: 1000, image: 'https://i.postimg.cc/XXXXX/pepe.jpg' },
   { name: 'Durov\'s Cap', emoji: '🧢', price: 1500, image: 'https://i.postimg.cc/XXXXX/cap.jpg' },
@@ -355,4 +355,4 @@ io.on('connection', (socket) => {
   });
 
   socket.on('claim_battle_pass', async ({ phone }) => {
-    const user = await User.findOne({ 1
+    const user = await User.findOne({ phone });
