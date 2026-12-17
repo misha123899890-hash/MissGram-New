@@ -1,539 +1,488 @@
-const CHANNELS = [
-  { id: 'newyear', name: '🎄 С Новым 2027 годом!', avatar: '🎄', desc: 'главный праздничный канал' },
-  { id: 'general', name: '💬 Общий 2027', avatar: '✈️', desc: 'основной чат' },
-  { id: 'flood', name: '❄️ Флудилка 2027', avatar: '⛄', desc: 'стикеры и игры' }
-];
+document.addEventListener('DOMContentLoaded', () => {
+  const BAN_TEXT = 'Ваш аккаунт был заблокирован администрацией MissGram по причине нарушений правил платформы';
+  const THEMES = ['newyear', 'dark', 'light', 'gold', 'green', 'pink'];
+  const EMOJIS = ['🎅', '🎄', '⛄', '🦌', '🐧', '🦊', '🐱', '🚀'];
 
-const EMOJI_AVATARS = ['🎄', '🎅', '⛄', '🦌', '🐧', '🦊', '🐱', '🚀'];
+  const CHANNELS = [
+    { id: 'newyear', name: '🎄 С Новым 2027 годом!', avatar: '🎅', desc: 'главный новогодний канал' },
+    { id: 'general', name: '💬 Общий 2027', avatar: '✈️', desc: 'основной чат' },
+    { id: 'flood', name: '❄️ Флудилка 2027', avatar: '⛄', desc: 'стикеры и мини-игры' }
+  ];
 
-// Хранилище аккаунтов по номерам телефона в localStorage (включая 2FA-пароль)
-function loadAccountsDb() {
-  try { return JSON.parse(localStorage.getItem('missgram_2027_accounts')) || {}; }
-  catch (_) { return {}; }
-}
-function saveAccountsDb(db) {
-  localStorage.setItem('missgram_2027_accounts', JSON.stringify(db));
-}
+  // Полный список 97 NFT + Новогодние NFT 2027
+  const ALL_NFTS = [
+    // Новогодние NFT 2027
+    'Снежинка 2027', 'Новогодняя Мандаринка', 'Горячий Какао', 'Рождественский Колокольчик',
+    'Золотой Снеговик', 'Носок с Подарками', 'Имбирный Пряник', 'Варежки Санты',
+    'Северный Олень', 'Кристальная Ёлка 2027', 'Салют 2027', 'Бокалы Шампанского',
+    'Санта Клаус 2027', 'Корона Снежной Королевы', 'Ледяной Бриллиант 2027', 'Символ 2027 (VIP)',
+    // Основной список NFT
+    'Algorithm Cup', 'Artisan Brick', 'Astral Shard', 'Bling Binky', 'Bonded Ring',
+    'Bow Tie', 'Candy Cane', 'Chill Flame', 'Clover Pin', 'Coconut', 'Coffin',
+    'Cookie Heart', 'Crystal Ball', 'Cupid Charm', 'Desk Calendar', 'Diamond Ring',
+    "Durov's Cap", "Durov's Coat", "Durov's Figurine", "Durov's Glasses", "Durov's Sunglasses",
+    'Easter Egg', 'Electric Skull', 'Eternal Rose', 'Evil Eye', 'Faith Amulet',
+    'Fine Pen', 'Flying Broom', 'Fresh Socks', 'Gem Signet', 'Genie Lamp',
+    'Happy Brownie', 'Heart Locket', 'Heroic Helmet', 'Hoarse Horse', 'Homemade Cake',
+    'Ice Cream', 'Ice Cream Cone', 'Ice Cream Scoops', 'Input Key', 'Instant Ramen',
+    'Intelligence Cup', 'Ion Gem', 'Ionic Dryer', 'Jelly Bunny', 'Jolly Chimp',
+    'Joyful Bundle', "Khabib's Papakha", 'Kissed Frog', 'Liberty Figure', 'Lol Pop',
+    'Loot Bag', 'Love Candle', 'Love Potion', 'Low Rider', 'Lunar Snake',
+    'Lush Bouquet', 'Mad Pumpkin', 'Magic Potion', 'Mighty Arm', 'Mini Oscar',
+    'Mirage Lamp', 'Money Pot', 'Mood Pack', 'Moon Pendant', 'Mousse Cake',
+    'Myth Mask', 'Nail Bracelet', 'Neko Helmet', "New Year's Bear", 'Party Sparkler',
+    'Perfume Bottle', 'Pet Snake', 'Pink Bear', 'Plush Pepe', 'Polar Bear',
+    'Pool Float', 'Precious Peach', 'Pretty Posy', 'Rare Bird', 'Record Player',
+    'Red Star', 'Resistance Dog', 'Restless Jar', 'Roses', 'Sakura Flower',
+    'Sandcastle', 'Santa Hat', 'Scared Cat', 'Sharp Tongue', 'Signet Ring',
+    'Skull Flower', 'Sky Stilettos', 'Sleigh Bell', 'Snake Box', 'Snoop Cigar',
+    'Snoop Dogg', 'Snow Globe', 'Snow Mittens', 'Spiced Wine'
+  ];
 
-let accountsDb = loadAccountsDb();
-let activePhone = localStorage.getItem('missgram_2027_active_phone') || '';
-let pendingCode = '';
-let pendingPhone = '';
-
-let profile = (activePhone && accountsDb[activePhone]) ? { ...accountsDb[activePhone] } : {
-  userId: 'u_' + Math.random().toString(36).slice(2, 9),
-  phone: '',
-  name: '',
-  username: 'user2027',
-  avatar: '🎄',
-  avatarType: 'emoji',
-  badge: '🎄 С 2027 годом!',
-  twoFactorPassword: '',
-  isAdmin: false,
-  openedDays: []
-};
-
-let adminPassValue = '';
-let currentTab = 'all';
-let currentChat = { type: 'room', id: 'newyear', title: '🎄 С Новым 2027 годом!', avatar: '🎄', avatarType: 'emoji', desc: 'главный праздничный канал • С 2027 годом!', targetSocket: null };
-let onlineUsers = [];
-let messagesMap = {
-  newyear: [],
-  general: [],
-  flood: [],
-  saved: JSON.parse(localStorage.getItem('missgram_2027_saved_msgs')) || [],
-  dm: {}
-};
-
-let serverDay = new Date().getDate();
-let replyItem = null;
-let photoDraft = null;
-let vanishMode = false;
-let snowOn = true;
-let soundOn = true;
-let typingTimer = null;
-
-const socket = typeof io !== 'undefined' ? io() : null;
-
-// --- Таймер до 2027 года ---
-function tick2027() {
-  const diff = Math.max(0, new Date('2027-01-01T00:00:00') - new Date());
-  const d = Math.floor(diff / 86400000);
-  const h = Math.floor((diff % 86400000) / 3600000);
-  const m = Math.floor((diff % 3600000) / 60000);
-  const el = document.getElementById('nyTimer');
-  if (el) el.textContent = `${d}д ${h}ч ${m}м`;
-}
-setInterval(tick2027, 15000);
-tick2027();
-
-// --- Снег ---
-const sCanvas = document.getElementById('snowCanvas');
-const sCtx = sCanvas.getContext('2d');
-let snowArr = [];
-function setupSnow() {
-  sCanvas.width = window.innerWidth;
-  sCanvas.height = window.innerHeight;
-  snowArr = Array.from({ length: 55 }, () => ({
-    x: Math.random() * sCanvas.width,
-    y: Math.random() * sCanvas.height,
-    r: Math.random() * 2.4 + 1,
-    v: Math.random() * 0.85 + 0.35
-  }));
-}
-window.addEventListener('resize', setupSnow);
-setupSnow();
-
-function drawSnowFrame() {
-  sCtx.clearRect(0, 0, sCanvas.width, sCanvas.height);
-  if (snowOn) {
-    sCtx.fillStyle = 'rgba(255,255,255,0.7)';
-    sCtx.beginPath();
-    for (const f of snowArr) {
-      sCtx.moveTo(f.x, f.y);
-      sCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-      f.y += f.v;
-      f.x += Math.sin(f.y * 0.01) * 0.4;
-      if (f.y > sCanvas.height) { f.y = -4; f.x = Math.random() * sCanvas.width; }
-    }
-    sCtx.fill();
-  }
-  requestAnimationFrame(drawSnowFrame);
-}
-drawSnowFrame();
-
-// --- Пуш-уведомления (браузерные + экранные) ---
-function showPush(title, text) {
-  if (soundOn) {
-    try {
-      const ac = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ac.createOscillator();
-      const g = ac.createGain();
-      osc.frequency.setValueAtTime(880, ac.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(1240, ac.currentTime + 0.12);
-      g.gain.setValueAtTime(0.05, ac.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.22);
-      osc.connect(g);
-      g.connect(ac.destination);
-      osc.start();
-      osc.stop(ac.currentTime + 0.22);
-    } catch (_) {}
+  const nftSel = document.getElementById('adminNftSelect');
+  if (nftSel) {
+    nftSel.innerHTML = `<option value="">— Без NFT —</option>` +
+      ALL_NFTS.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
   }
 
-  const banner = document.getElementById('pushBanner');
-  document.getElementById('pushTitle').textContent = title;
-  document.getElementById('pushText').textContent = text;
-  banner.classList.remove('hidden');
-  clearTimeout(banner._t);
-  banner._t = setTimeout(() => banner.classList.add('hidden'), 7000);
-
-  if (soundOn && 'Notification' in window) {
-    if (Notification.permission === 'granted') {
-      new Notification(title, { body: text });
-    } else if (Notification.permission === 'default') {
-      Notification.requestPermission().then(perm => {
-        if (perm === 'granted') new Notification(title, { body: text });
-      });
-    }
+  function safeRead(key, fallback) {
+    try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
+    catch (_) { return fallback; }
   }
-}
-
-document.getElementById('closePushBtn').onclick = () => {
-  document.getElementById('pushBanner').classList.add('hidden');
-};
-
-// --- Помощник рендера аватара (эмодзи или фото из галереи) ---
-function renderAvatarHtml(av, type, imgClass = 'tg-av-img') {
-  if (type === 'photo' && av) {
-    return `<img src="${av}" class="${imgClass}" alt="аватар" />`;
+  function safeWrite(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
   }
-  return escapeHtml(av || '🎄');
-}
 
-function syncAvatarBox(el, av, type, imgClass = 'tg-av-img') {
-  if (!el) return;
-  if (type === 'photo' && av) {
-    el.innerHTML = `<img src="${av}" class="${imgClass}" alt="аватар" />`;
-  } else {
-    el.textContent = av || '🎄';
-  }
-}
+  let accounts = safeRead('mg27_accounts', {});
+  let activePhone = '';
+  try { activePhone = localStorage.getItem('mg27_phone') || ''; } catch (_) {}
+  let savedTheme = 'newyear';
+  try { savedTheme = localStorage.getItem('mg27_theme') || 'newyear'; } catch (_) {}
 
-// Сжатие фото из галереи через Canvas
-function readGalleryImage(file, maxSize, cb) {
-  const reader = new FileReader();
-  reader.onload = () => {
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      let w = img.width;
-      let h = img.height;
-      if (w > h && w > maxSize) { h = Math.round((h * maxSize) / w); w = maxSize; }
-      else if (h > maxSize) { w = Math.round((w * maxSize) / h); h = maxSize; }
-      canvas.width = w;
-      canvas.height = h;
-      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-      cb(canvas.toDataURL('image/jpeg', 0.82));
-    };
-    img.src = reader.result;
+  let generatedCode = '';
+  let inputPhone = '';
+  let adminPass = '';
+  let tabMode = 'all';
+  let onlinePeers = [];
+  let serverDay = new Date().getDate();
+
+  let profile = (activePhone && accounts[activePhone]) ? { ...accounts[activePhone] } : {
+    userId: 'u_' + Math.random().toString(36).slice(2, 9),
+    phone: '',
+    name: '',
+    username: 'user2027',
+    avatar: '🎅',
+    avatarType: 'emoji',
+    badge: '🎄 С 2027 годом!',
+    stars: 0,
+    ton: 0,
+    nfts: [],
+    verified: false,
+    isBanned: false,
+    twoFaPass: '',
+    isAdmin: false,
+    openedDays: []
   };
-  reader.readAsDataURL(file);
-}
 
-// --- Авторизация по номеру телефона + SMS-код в пуше + 2FA ---
-function showAuthStep(stepId, desc) {
-  ['stepPhone', 'stepCode', 'step2FA', 'stepProfile'].forEach(id => {
-    document.getElementById(id).classList.toggle('hidden', id !== stepId);
+  let activeChat = {
+    type: 'room',
+    id: 'newyear',
+    title: '🎄 С Новым 2027 годом!',
+    avatar: '🎅',
+    avatarType: 'emoji',
+    desc: 'главный новогодний канал',
+    targetSocket: null
+  };
+
+  let msgsStore = {
+    newyear: [],
+    general: [],
+    flood: [],
+    saved: safeRead('mg27_saved', []),
+    dm: {}
+  };
+
+  let replyDraft = null;
+  let photoDraft = null;
+  let vanishOn = false;
+  let snowOn = true;
+  let soundOn = true;
+  let typingTimer = null;
+
+  const socket = (typeof io === 'function') ? io() : null;
+
+  // --- Темы оформления ---
+  function applyTheme(themeName) {
+    const t = THEMES.includes(themeName) ? themeName : 'newyear';
+    document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem('mg27_theme', t); } catch (_) {}
+    document.querySelectorAll('[data-set-theme]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.setTheme === t);
+    });
+  }
+  applyTheme(savedTheme);
+
+  document.querySelectorAll('[data-set-theme]').forEach(btn => {
+    btn.addEventListener('click', () => applyTheme(btn.dataset.setTheme));
   });
-  if (desc) document.getElementById('authStepDesc').textContent = desc;
-}
 
-document.getElementById('sendCodeBtn').onclick = () => {
-  const rawPhone = document.getElementById('phoneInput').value.trim();
-  if (!rawPhone) return document.getElementById('phoneInput').focus();
-  pendingPhone = rawPhone;
-  pendingCode = String(Math.floor(10000 + Math.random() * 90000));
-  document.getElementById('phoneDisplay').textContent = pendingPhone;
-  document.getElementById('codeErr').classList.add('hidden');
-  showPush('📩 SMS от MissGram 2027', `Ваш код входа для ${pendingPhone}: ${pendingCode} • С Новым 2027 годом!`);
-  showAuthStep('stepCode', 'Введите код из пришедшего пуш-уведомления');
-};
+  document.getElementById('themeQuickBtn').addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme') || 'newyear';
+    const next = THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length];
+    applyTheme(next);
+  });
 
-document.getElementById('backToPhoneBtn').onclick = () => {
-  showAuthStep('stepPhone', 'Введите номер телефона — код придёт в пуш-уведомлении');
-};
-
-document.getElementById('verifyCodeBtn').onclick = () => {
-  const entered = document.getElementById('codeInput').value.trim();
-  if (entered !== pendingCode) {
-    document.getElementById('codeErr').classList.remove('hidden');
-    return;
+  // --- Таймер 2027 ---
+  function updateNYTimer() {
+    const diff = Math.max(0, new Date('2027-01-01T00:00:00') - new Date());
+    const d = Math.floor(diff / 86400000);
+    const h = Math.floor((diff % 86400000) / 3600000);
+    const m = Math.floor((diff % 3600000) / 60000);
+    const el = document.getElementById('timer2027');
+    if (el) el.textContent = `${d}д ${h}ч ${m}м`;
   }
-  document.getElementById('codeErr').classList.add('hidden');
+  updateNYTimer();
+  setInterval(updateNYTimer, 15000);
 
-  const existing = accountsDb[pendingPhone];
-  if (existing && existing.twoFactorPassword) {
-    profile = { ...existing, phone: pendingPhone };
-    document.getElementById('twoFaErr').classList.add('hidden');
-    showAuthStep('step2FA', 'Подтвердите вход паролем 2FA');
-  } else {
-    profile = {
-      userId: existing?.userId || ('u_' + Math.random().toString(36).slice(2, 9)),
-      phone: pendingPhone,
-      name: existing?.name || '',
-      username: existing?.username || 'user2027',
-      avatar: existing?.avatar || '🎄',
-      avatarType: existing?.avatarType || 'emoji',
-      badge: existing?.badge || '🎄 С 2027 годом!',
-      twoFactorPassword: existing?.twoFactorPassword || '',
-      isAdmin: Boolean(existing?.isAdmin),
-      openedDays: existing?.openedDays || []
+  // --- Снег ---
+  const sCanvas = document.getElementById('snowCanvas');
+  const sCtx = sCanvas ? sCanvas.getContext('2d') : null;
+  let flakes = [];
+  function initSnow() {
+    if (!sCanvas) return;
+    sCanvas.width = window.innerWidth;
+    sCanvas.height = window.innerHeight;
+    flakes = Array.from({ length: 60 }, () => ({
+      x: Math.random() * sCanvas.width,
+      y: Math.random() * sCanvas.height,
+      r: Math.random() * 2.4 + 1,
+      v: Math.random() * 0.8 + 0.35
+    }));
+  }
+  window.addEventListener('resize', initSnow);
+  initSnow();
+  (function loopSnow() {
+    if (sCtx && sCanvas) {
+      sCtx.clearRect(0, 0, sCanvas.width, sCanvas.height);
+      const isNY = document.documentElement.getAttribute('data-theme') === 'newyear';
+      if (snowOn && isNY) {
+        sCtx.fillStyle = 'rgba(255,255,255,0.75)';
+        sCtx.beginPath();
+        for (const f of flakes) {
+          sCtx.moveTo(f.x, f.y);
+          sCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          f.y += f.v;
+          f.x += Math.sin(f.y * 0.01) * 0.4;
+          if (f.y > sCanvas.height) { f.y = -4; f.x = Math.random() * sCanvas.width; }
+        }
+        sCtx.fill();
+      }
+    }
+    requestAnimationFrame(loopSnow);
+  })();
+
+  // --- Пуш-уведомление + звук ---
+  function triggerPush(title, bodyText) {
+    if (soundOn) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          const ac = new AC();
+          const osc = ac.createOscillator();
+          const g = ac.createGain();
+          osc.frequency.setValueAtTime(880, ac.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(1240, ac.currentTime + 0.12);
+          g.gain.setValueAtTime(0.05, ac.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.22);
+          osc.connect(g);
+          g.connect(ac.destination);
+          osc.start();
+          osc.stop(ac.currentTime + 0.22);
+        }
+      } catch (_) {}
+    }
+
+    const banner = document.getElementById('pushBanner');
+    document.getElementById('pushTitle').textContent = title;
+    document.getElementById('pushBody').textContent = bodyText;
+    banner.classList.remove('hidden');
+    clearTimeout(banner._t);
+    banner._t = setTimeout(() => banner.classList.add('hidden'), 8000);
+
+    if (soundOn && 'Notification' in window) {
+      try {
+        if (Notification.permission === 'granted') {
+          new Notification(title, { body: bodyText });
+        } else if (Notification.permission === 'default') {
+          Notification.requestPermission().then(p => {
+            if (p === 'granted') new Notification(title, { body: bodyText });
+          }).catch(() => {});
+        }
+      } catch (_) {}
+    }
+  }
+
+  document.getElementById('pushCloseBtn').addEventListener('click', () => {
+    document.getElementById('pushBanner').classList.add('hidden');
+  });
+
+  // --- Красный самолётик верификации ---
+  function verifiedIcon(isVerified) {
+    return isVerified ? '<span class="red-plane" title="Этот аккаунт верефицирован компанией MissGram">✈</span>' : '';
+  }
+
+  function avMarkup(av, type) {
+    if (type === 'photo' && av) return `<img src="${av}" class="av-img" alt="av" />`;
+    return esc(av || '🎅');
+  }
+
+  function paintAvBox(el, av, type) {
+    if (!el) return;
+    if (type === 'photo' && av) el.innerHTML = `<img src="${av}" class="av-img" alt="av" />`;
+    else el.textContent = av || '🎅';
+  }
+
+  function resizeGalleryPhoto(file, maxDim, done) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        let w = img.width || 120;
+        let h = img.height || 120;
+        if (w > h && w > maxDim) { h = Math.round((h * maxDim) / w); w = maxDim; }
+        else if (h > maxDim) { w = Math.round((w * maxDim) / h); h = maxDim; }
+        c.width = w;
+        c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        done(c.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = reader.result;
     };
-    prepareProfileStep();
+    reader.readAsDataURL(file);
   }
-};
 
-document.getElementById('verify2FaBtn').onclick = () => {
-  const pw = document.getElementById('twoFaLoginInput').value;
-  if (pw !== profile.twoFactorPassword) {
-    document.getElementById('twoFaErr').classList.remove('hidden');
-    return;
+  function showBanOverlay(text) {
+    document.getElementById('banText').textContent = text || BAN_TEXT;
+    document.getElementById('banScreen').classList.remove('hidden');
   }
-  document.getElementById('twoFaErr').classList.add('hidden');
-  prepareProfileStep();
-};
 
-function prepareProfileStep() {
-  document.getElementById('authNameInput').value = profile.name || '';
-  document.getElementById('authUserInput').value = profile.username || 'user2027';
-  syncAvatarBox(document.getElementById('authAvatarPreview'), profile.avatar, profile.avatarType);
-  buildEmojiButtons('authEmojiRow', (av) => {
-    profile.avatar = av;
+  // --- Шаги входа по номеру + SMS-код в пуше + 2FA ---
+  function switchAuthStep(activeId, subText) {
+    ['authStepPhone', 'authStepCode', 'authStep2FA', 'authStepProfile'].forEach(id => {
+      document.getElementById(id).classList.toggle('hidden', id !== activeId);
+    });
+    if (subText) document.getElementById('authSubtitle').textContent = subText;
+  }
+
+  document.getElementById('getCodeBtn').addEventListener('click', () => {
+    const ph = (document.getElementById('phoneInput').value || '').trim() || '+7 999 202-70-27';
+    inputPhone = ph;
+    generatedCode = String(Math.floor(10000 + Math.random() * 90000));
+    document.getElementById('phoneShown').textContent = ph;
+    document.getElementById('codeInput').value = '';
+    document.getElementById('codeError').classList.add('hidden');
+    switchAuthStep('authStepCode', 'Введите 5-значный код из пуш-уведомления');
+    triggerPush('📩 SMS от MissGram 2027', `Код для ${ph}: ${generatedCode} • С Новым 2027 годом!`);
+  });
+
+  document.getElementById('changePhoneBtn').addEventListener('click', () => {
+    switchAuthStep('authStepPhone', 'Введите любой номер телефона — код придёт в пуше');
+  });
+
+  document.getElementById('checkCodeBtn').addEventListener('click', () => {
+    const val = (document.getElementById('codeInput').value || '').trim();
+    if (val !== generatedCode) {
+      document.getElementById('codeError').classList.remove('hidden');
+      return;
+    }
+    document.getElementById('codeError').classList.add('hidden');
+
+    const saved = accounts[inputPhone];
+    if (saved && saved.twoFaPass) {
+      profile = { ...saved, phone: inputPhone };
+      document.getElementById('twoFaInput').value = '';
+      document.getElementById('twoFaError').classList.add('hidden');
+      switchAuthStep('authStep2FA', 'Введите облачный пароль 2FA');
+    } else {
+      profile = {
+        userId: saved?.userId || ('u_' + Math.random().toString(36).slice(2, 9)),
+        phone: inputPhone,
+        name: saved?.name || '',
+        username: saved?.username || 'user2027',
+        avatar: saved?.avatar || '🎅',
+        avatarType: saved?.avatarType || 'emoji',
+        badge: saved?.badge || '🎄 С 2027 годом!',
+        stars: Number(saved?.stars) || 0,
+        ton: Number(saved?.ton) || 0,
+        nfts: Array.isArray(saved?.nfts) ? saved.nfts : [],
+        verified: Boolean(saved?.verified),
+        isBanned: Boolean(saved?.isBanned),
+        twoFaPass: saved?.twoFaPass || '',
+        isAdmin: Boolean(saved?.isAdmin),
+        openedDays: saved?.openedDays || []
+      };
+      openProfileStep();
+    }
+  });
+
+  document.getElementById('check2FaBtn').addEventListener('click', () => {
+    if ((document.getElementById('twoFaInput').value || '') !== profile.twoFaPass) {
+      document.getElementById('twoFaError').classList.remove('hidden');
+      return;
+    }
+    document.getElementById('twoFaError').classList.add('hidden');
+    openProfileStep();
+  });
+
+  function renderEmojiRow(elId, onPick) {
+    const box = document.getElementById(elId);
+    if (!box) return;
+    box.innerHTML = EMOJIS.map(e => `<button type="button" class="em-chip" data-em="${e}">${e}</button>`).join('');
+    box.querySelectorAll('.em-chip').forEach(b => b.addEventListener('click', () => onPick(b.dataset.em)));
+  }
+
+  function openProfileStep() {
+    document.getElementById('nameInput').value = profile.name || '';
+    document.getElementById('userInput').value = profile.username || 'user2027';
+    paintAvBox(document.getElementById('authAvBox'), profile.avatar, profile.avatarType);
+    renderEmojiRow('authEmojiList', (em) => {
+      profile.avatar = em;
+      profile.avatarType = 'emoji';
+      paintAvBox(document.getElementById('authAvBox'), em, 'emoji');
+    });
+    switchAuthStep('authStepProfile', 'Выберите аватар из галереи и имя • С 2027 годом!');
+  }
+
+  document.getElementById('authGalleryFile').addEventListener('change', (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    resizeGalleryPhoto(f, 220, (url) => {
+      profile.avatar = url;
+      profile.avatarType = 'photo';
+      paintAvBox(document.getElementById('authAvBox'), url, 'photo');
+    });
+    e.target.value = '';
+  });
+
+  document.getElementById('authResetAvBtn').addEventListener('click', () => {
+    profile.avatar = '🎅';
     profile.avatarType = 'emoji';
-    syncAvatarBox(document.getElementById('authAvatarPreview'), profile.avatar, profile.avatarType);
+    paintAvBox(document.getElementById('authAvBox'), '🎅', 'emoji');
   });
-  showAuthStep('stepProfile', 'Настройте аватар из галереи и профиль • С 2027 годом!');
-}
 
-function buildEmojiButtons(containerId, onPick) {
-  const el = document.getElementById(containerId);
-  el.innerHTML = EMOJI_AVATARS.map(av => `<button type="button" class="em-btn" data-e="${av}">${av}</button>`).join('');
-  el.querySelectorAll('.em-btn').forEach(b => {
-    b.onclick = () => onPick(b.dataset.e);
+  document.getElementById('enterAppBtn').addEventListener('click', () => {
+    const nm = (document.getElementById('nameInput').value || '').trim();
+    if (!nm) return document.getElementById('nameInput').focus();
+    profile.name = nm;
+    profile.username = (document.getElementById('userInput').value || 'user2027').trim().replace(/^@/, '') || 'user2027';
+    persistProfile();
+    try { localStorage.setItem('mg27_phone', profile.phone); } catch (_) {}
+    launchApp();
   });
-}
 
-document.getElementById('authGalleryInput').onchange = (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  readGalleryImage(file, 220, (dataUrl) => {
-    profile.avatar = dataUrl;
-    profile.avatarType = 'photo';
-    syncAvatarBox(document.getElementById('authAvatarPreview'), profile.avatar, 'photo');
-  });
-  e.target.value = '';
-};
-
-document.getElementById('clearGalleryAvBtn').onclick = () => {
-  profile.avatar = '🎄';
-  profile.avatarType = 'emoji';
-  syncAvatarBox(document.getElementById('authAvatarPreview'), '🎄', 'emoji');
-};
-
-document.getElementById('finishAuthBtn').onclick = () => {
-  const nm = document.getElementById('authNameInput').value.trim();
-  if (!nm) return document.getElementById('authNameInput').focus();
-  profile.name = nm;
-  profile.username = document.getElementById('authUserInput').value.trim().replace(/^@/, '') || 'user2027';
-  activePhone = profile.phone;
-  accountsDb[activePhone] = { ...profile };
-  saveAccountsDb(accountsDb);
-  localStorage.setItem('missgram_2027_active_phone', activePhone);
-
-  enterMainApp();
-};
-
-function enterMainApp() {
-  document.getElementById('authModal').classList.add('hidden');
-  document.getElementById('mainApp').classList.remove('hidden');
-  refreshDrawerUser();
-  if (socket) socket.emit('join', profile);
-  renderChatsList();
-  renderFeed();
-}
-
-function refreshDrawerUser() {
-  syncAvatarBox(document.getElementById('drawerAv'), profile.avatar, profile.avatarType);
-  document.getElementById('drawerName').textContent = profile.name || 'Пользователь';
-  document.getElementById('drawerPhone').textContent = `${profile.phone || ''} • @${profile.username || 'user2027'}`;
-}
-
-if (activePhone && accountsDb[activePhone] && accountsDb[activePhone].name) {
-  profile = { ...accountsDb[activePhone] };
-  enterMainApp();
-}
-
-// --- Меню, Подарки 2027, Настройки (Галерея, 2FA, Админка misha777) ---
-const drawerOverlay = document.getElementById('drawerOverlay');
-document.getElementById('menuBurgerBtn').onclick = () => {
-  refreshDrawerUser();
-  drawerOverlay.classList.remove('hidden');
-};
-drawerOverlay.onclick = (e) => { if (e.target === drawerOverlay) drawerOverlay.classList.add('hidden'); };
-
-document.querySelectorAll('[data-close]').forEach(btn => {
-  btn.onclick = () => document.getElementById(btn.dataset.close).classList.add('hidden');
-});
-
-document.getElementById('openSavedBtn').onclick = () => {
-  drawerOverlay.classList.add('hidden');
-  currentChat = { type: 'saved', id: 'saved', title: '🔖 Избранное', avatar: '🔖', avatarType: 'emoji', desc: 'сохранённые заметки', targetSocket: null };
-  openChatPane();
-};
-
-document.getElementById('openGiftsBtn').onclick = () => {
-  drawerOverlay.classList.add('hidden');
-  openGifts();
-};
-document.getElementById('topGiftBtn').onclick = openGifts;
-
-function openGifts() {
-  const grid = document.getElementById('giftsGrid');
-  grid.innerHTML = '';
-  for (let d = 16; d <= 31; d++) {
-    const done = (profile.openedDays || []).includes(d);
-    const today = d === serverDay;
-    const locked = d > serverDay;
-    const tile = document.createElement('div');
-    tile.className = `gift-tile ${done ? 'done' : ''} ${today ? 'today' : ''} ${locked ? 'locked' : ''}`;
-    tile.innerHTML = `
-      <div><b>${d} дек</b></div>
-      <div style="font-size:1.4rem;margin:4px 0">${done ? '✅' : locked ? '🔒' : '🎁'}</div>
-      <small>${done ? 'Открыто' : locked ? 'Скоро' : 'Забрать'}</small>
-    `;
-    if (!locked) {
-      tile.onclick = () => { if (socket) socket.emit('claim_gift', d); };
+  function persistProfile() {
+    if (profile.phone) {
+      accounts[profile.phone] = { ...profile };
+      safeWrite('mg27_accounts', accounts);
     }
-    grid.appendChild(tile);
+    paintAvBox(document.getElementById('drawerAv'), profile.avatar, profile.avatarType);
+    document.getElementById('drawerName').innerHTML = `${esc(profile.name || 'Гость')} ${verifiedIcon(profile.verified)}`;
+    document.getElementById('drawerVerifyText').classList.toggle('hidden', !profile.verified);
+    document.getElementById('setVerifyBox').classList.toggle('hidden', !profile.verified);
+    document.getElementById('drawerPhone').textContent = `${profile.phone || ''} • @${profile.username || 'user2027'}`;
+    document.getElementById('drawerStars').textContent = profile.stars || 0;
+    document.getElementById('drawerTon').textContent = profile.ton || 0;
+    document.getElementById('drawerNftCount').textContent = (profile.nfts || []).length;
+    document.getElementById('modalStars').textContent = profile.stars || 0;
+    document.getElementById('modalTon').textContent = profile.ton || 0;
+    document.getElementById('myNftCountLabel').textContent = (profile.nfts || []).length;
   }
-  document.getElementById('giftsModal').classList.remove('hidden');
-}
 
-document.getElementById('openSettingsBtn').onclick = () => {
-  drawerOverlay.classList.add('hidden');
-  document.getElementById('setNameInput').value = profile.name || '';
-  syncAvatarBox(document.getElementById('setAvatarPreview'), profile.avatar, profile.avatarType);
-  buildEmojiButtons('setEmojiRow', (av) => {
-    profile.avatar = av;
-    profile.avatarType = 'emoji';
-    syncAvatarBox(document.getElementById('setAvatarPreview'), av, 'emoji');
-  });
-  document.getElementById('twoFaSetInput').value = profile.twoFactorPassword || '';
-  document.getElementById('twoFaStatus').textContent = profile.twoFactorPassword
-    ? '🔐 2FA включена для этого номера'
-    : '🔓 2FA выключена';
-  renderAdminOnlineList();
-  document.getElementById('settingsModal').classList.remove('hidden');
-};
-
-document.getElementById('setGalleryInput').onchange = (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  readGalleryImage(file, 220, (dataUrl) => {
-    profile.avatar = dataUrl;
-    profile.avatarType = 'photo';
-    syncAvatarBox(document.getElementById('setAvatarPreview'), dataUrl, 'photo');
-  });
-  e.target.value = '';
-};
-
-document.getElementById('saveSetProfileBtn').onclick = () => {
-  const n = document.getElementById('setNameInput').value.trim();
-  if (n) profile.name = n;
-  persistCurrentAccount();
-  if (socket) socket.emit('update_profile', profile);
-  refreshDrawerUser();
-  renderChatsList();
-  document.getElementById('settingsModal').classList.add('hidden');
-};
-
-document.getElementById('save2FaBtn').onclick = () => {
-  const pass = document.getElementById('twoFaSetInput').value;
-  profile.twoFactorPassword = pass;
-  persistCurrentAccount();
-  if (socket) socket.emit('update_profile', { ...profile, twoFactorEnabled: Boolean(pass) });
-  document.getElementById('twoFaStatus').textContent = pass
-    ? '🔐 2FA успешно включена!'
-    : '🔓 2FA отключена';
-  showPush('🔐 Безопасность MissGram', pass ? 'Двухфакторная аутентификация включена!' : '2FA отключена.');
-};
-
-function persistCurrentAccount() {
-  if (profile.phone) {
-    accountsDb[profile.phone] = { ...profile };
-    saveAccountsDb(accountsDb);
+  function launchApp() {
+    document.getElementById('authModal').classList.add('hidden');
+    document.getElementById('appShell').classList.remove('hidden');
+    persistProfile();
+    if (profile.isBanned) showBanOverlay(BAN_TEXT);
+    if (socket) socket.emit('join', profile);
+    renderChats();
+    renderMessages();
   }
-}
 
-document.getElementById('logoutBtn').onclick = () => {
-  persistCurrentAccount();
-  localStorage.removeItem('missgram_2027_active_phone');
-  location.reload();
-};
+  if (activePhone && accounts[activePhone] && accounts[activePhone].name) {
+    profile = { ...accounts[activePhone] };
+    launchApp();
+  }
 
-// --- Админ-панель (misha777) ---
-document.getElementById('adminLoginBtn').onclick = () => {
-  const pass = document.getElementById('adminPassField').value.trim();
-  if (pass === 'misha777') {
-    adminPassValue = pass;
-    profile.isAdmin = true;
-    profile.badge = '👑 Создатель 2027';
-    persistCurrentAccount();
-    document.getElementById('adminErrBox').classList.add('hidden');
-    document.getElementById('adminLockBox').classList.add('hidden');
-    document.getElementById('adminPanelBox').classList.remove('hidden');
-    if (socket) {
-      socket.emit('admin_auth', pass);
-      socket.emit('update_profile', profile);
+  // --- Меню, Подарки/NFT, Настройки, Админка ---
+  const drawerModal = document.getElementById('drawerModal');
+  document.getElementById('burgerBtn').addEventListener('click', () => {
+    persistProfile();
+    drawerModal.classList.remove('hidden');
+  });
+  drawerModal.addEventListener('click', (e) => {
+    if (e.target === drawerModal) drawerModal.classList.add('hidden');
+  });
+
+  document.querySelectorAll('[data-close-modal]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.getElementById(btn.dataset.closeModal).classList.add('hidden');
+    });
+  });
+
+  document.getElementById('goSavedBtn').addEventListener('click', () => {
+    drawerModal.classList.add('hidden');
+    activeChat = { type: 'saved', id: 'saved', title: '🔖 Избранное', avatar: '🔖', avatarType: 'emoji', desc: 'личные заметки', targetSocket: null };
+    selectChat();
+  });
+
+  document.getElementById('fireworksBtn').addEventListener('click', () => {
+    drawerModal.classList.add('hidden');
+    if (socket) socket.emit('launch_fireworks');
+  });
+
+  function showGiftsModal() {
+    persistProfile();
+    const grid = document.getElementById('giftsGrid');
+    grid.innerHTML = '';
+    for (let d = 16; d <= 31; d++) {
+      const done = (profile.openedDays || []).includes(d);
+      const today = d === serverDay;
+      const locked = d > serverDay;
+      const tile = document.createElement('div');
+      tile.className = `g-tile ${done ? 'done' : ''} ${today ? 'today' : ''} ${locked ? 'locked' : ''}`;
+      tile.innerHTML = `<div><b>${d} дек</b></div><div style="font-size:1.35rem;margin:3px 0">${done ? '✅' : locked ? '🔒' : '🎁'}</div><small>${done ? 'Открыто' : locked ? 'Скоро' : 'Забрать'}</small>`;
+      if (!locked) tile.addEventListener('click', () => { if (socket) socket.emit('claim_gift', d); });
+      grid.appendChild(tile);
     }
-    renderAdminOnlineList();
-  } else {
-    document.getElementById('adminErrBox').classList.remove('hidden');
+
+    const nftWrap = document.getElementById('myNftsList');
+    const list = profile.nfts || [];
+    nftWrap.innerHTML = list.length
+      ? list.map(n => `<span class="nft-chip">💎 ${esc(n)}</span>`).join('')
+      : '<small style="color:var(--mut)">Пока нет NFT. Открывайте подарки 2027 или попросите админа!</small>';
+
+    document.getElementById('giftsModal').classList.remove('hidden');
   }
-};
 
-document.getElementById('adminAnnounceBtn').onclick = () => {
-  const txt = document.getElementById('adminAnnounceField').value.trim();
-  if (socket && txt) socket.emit('admin_action', { password: adminPassValue, action: 'announce', payload: txt });
-};
+  document.getElementById('goNftBtn').addEventListener('click', () => { drawerModal.classList.add('hidden'); showGiftsModal(); });
+  document.getElementById('headGiftsBtn').addEventListener('click', showGiftsModal);
 
-document.getElementById('adminPinBtn').onclick = () => {
-  const txt = document.getElementById('adminPinField').value.trim();
-  if (socket && txt) socket.emit('admin_action', { password: adminPassValue, action: 'set_pin', payload: txt });
-};
-
-document.getElementById('adminGiftAllBtn').onclick = () => {
-  if (socket) socket.emit('admin_action', { password: adminPassValue, action: 'gift_all' });
-};
-
-document.getElementById('adminClearNyBtn').onclick = () => {
-  if (socket) socket.emit('admin_action', { password: adminPassValue, action: 'clear_room', payload: 'newyear' });
-};
-
-function renderAdminOnlineList() {
-  const box = document.getElementById('adminUsersBox');
-  if (!box) return;
-  box.innerHTML = '';
-  onlineUsers.forEach(u => {
-    const div = document.createElement('div');
-    div.className = 'admin-u-item';
-    div.innerHTML = `
-      <span><b>${escapeHtml(u.name)}</b> <small>${escapeHtml(u.phone || '')}</small></span>
-      ${u.socketId !== socket?.id ? `<button type="button" class="tg-btn-gray" onclick="kickPeer('${u.socketId}')">Кик</button>` : '<small>Вы</small>'}
-    `;
-    box.appendChild(div);
+  document.getElementById('goSettingsBtn').addEventListener('click', () => {
+    drawerModal.classList.add('hidden');
+    document.getElementById('setNameInp').value = profile.name || '';
+    paintAvBox(document.getElementById('setAvBox'), profile.avatar, profile.avatarType);
+    renderEmojiRow('setEmojiList', (em) => {
+      profile.avatar = em;
+      profile.avatarType = 'emoji';
+      paintAvBox(document.getElementById('setAvBox'), em, 'emoji');
+    });
+    document.getElementById('set2FaInp').value = profile.twoFaPass || '';
+    document.getElementById('twoFaInfo').textContent = profile.twoFaPass ? '🔐 2FA включена' : '🔓 2FA выключена';
+    persistProfile();
+    renderAdminUsers();
+    document.getElementById('settingsModal').classList.remove('hidden');
   });
-}
 
-window.kickPeer = (sid) => {
-  if (socket) socket.emit('admin_action', { password: adminPassValue, action: 'kick_user', payload: sid });
-};
-
-// --- Вкладки и список чатов ---
-document.querySelectorAll('.tg-tab').forEach(t => {
-  t.onclick = () => {
-    document.querySelectorAll('.tg-tab').forEach(x => x.classList.remove('active'));
-    t.classList.add('active');
-    currentTab = t.dataset.tab;
-    renderChatsList();
-  };
-});
-
-document.getElementById('searchBox').oninput = renderChatsList;
-
-function previewLast(arr) {
-  if (!arr || !arr.length) return { sub: '', time: '' };
-  const m = arr[arr.length - 1];
-  return {
-    sub: m.sticker ? `Стикер ${m.sticker}` : (m.text || (m.image ? '📷 Фото' : '🎤 Голосовое')),
-    time: m.time || ''
-  };
-}
-
-function renderChatsList() {
-  const q = document.getElementById('searchBox').value.trim().toLowerCase();
-  const listEl = document.getElementById('chatsList');
-  listEl.innerHTML = '';
-
-  if (currentTab === 'all' && (!q || 'избранное'.includes(q))) {
-    const last = previewLast(messagesMap.saved);
-    const row = document.createElement('div');
-    row.className = `chat-row ${currentChat.type === 'saved' ? 'active' : ''}`;
-    row.innerHTML = `
-      <div class="tg-av-md" style="background:#3390ec;color:#fff">🔖</div>
-      <div class="c-body">
-        <div class="c-top"><span class="c-name">Избранное</span><span class="c-time">${last.time}</span></div>
-        <div class="c-sub">${escapeHtml(last.sub || 'Личные заметки • С 2027 годом!')}</div>
-      </div>
-    `;
-    row.onclick = () => {
-      currentChat = { type: 'saved', id: 'saved', title: '🔖 Избранное', avatar: '🔖', avatarType: 'emoji', desc: 'личные заметки', targetSocket: null };
-      openChatPane();
-    };
-    listEl.appendChild(row);
-  }
-
-  if (currentTab === 'all' || currentTab === 'channels') {
-    CHANNELS.filter(c => !q || c.name.toLowerCase().includes(q)).forEach(ch => {
-      const last = previewLast(messagesMap[ch.id]);
-      const row = document.createElement('div');
-      row.className = `chat-row ${currentChat.type === 'room' && currentChat.id === ch.id ? 'active' : ''}`;
-      row.innerHTML = `
-        <div class="tg-av-md">${escapeHtml(ch.avatar)}</div>
-        <div class="c-body">
-          <div class="c-top"><span class="c-name">${escapeHtml(ch.name)}</span><span class="c-time">${last.time}</span></div>
-          <div class="c-sub">${escapeHtml(last.sub || ch.desc)}</div>
-        </div>
-      `;
-      row.onclick = () => {
-        currentChat = { type: 'room', id: ch.id, title: ch.name, avatar: ch.avatar, avatarType: 'emoji', des
+  document.getElementById('setGalleryFile').addEventListener('change', (e) => {
+    const f = e.target.fil
