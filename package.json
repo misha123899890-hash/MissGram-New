@@ -1,7 +1,7 @@
 {
   "name": "missgram-new",
-  "version": "5.0.0",
-  "description": "MissGram 2027 - Full Telegram Clone with Phone Auth, 2FA & Gallery Avatars",
+  "version": "7.0.0",
+  "description": "MissGram 2027 Mega Update - Telegram Edition",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
