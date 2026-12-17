@@ -1,496 +1,309 @@
-(() => {
-  const BAN_TEXT = 'Ваш аккаунт был заблокирован администрацией MissGram по причине нарушений правил платформы';
-  const THEMES = ['newyear', 'dark', 'light', 'gold', 'green', 'pink'];
-  const EMOJIS = ['🎅', '🎄', '⛄', '🦌', '🐧', '🦊', '🐱', '🚀'];
+<!DOCTYPE html>
+<html lang="ru" data-theme="newyear">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MissGram — С Новым 2027 годом!</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="snowCanvas"></canvas>
 
-  const CHANNELS = [
-    { id: 'newyear', name: '🎄 С Новым 2027 годом!', avatar: '🎅', desc: 'главный новогодний канал' },
-    { id: 'general', name: '💬 Общий 2027', avatar: '✈️', desc: 'основной чат' },
-    { id: 'flood', name: '❄️ Флудилка 2027', avatar: '⛄', desc: 'стикеры и мини-игры' }
-  ];
+  <!-- Экран блокировки аккаунта -->
+  <div id="banScreen" class="ban-overlay hidden">
+    <div class="ban-card">
+      <div class="ban-icon">⛔</div>
+      <h2>Аккаунт заблокирован</h2>
+      <p id="banText">Ваш аккаунт был заблокирован администрацией MissGram по причине нарушений правил платформы</p>
+      <div class="ban-sub">Служба безопасности MissGram</div>
+    </div>
+  </div>
 
-  const ALL_NFTS = [
-    'Снежинка 2027', 'Новогодняя Мандаринка', 'Горячий Какао', 'Рождественский Колокольчик',
-    'Золотой Снеговик', 'Носок с Подарками', 'Имбирный Пряник', 'Варежки Санты',
-    'Северный Олень', 'Кристальная Ёлка 2027', 'Салют 2027', 'Бокалы Шампанского',
-    'Санта Клаус 2027', 'Корона Снежной Королевы', 'Ледяной Бриллиант 2027', 'Символ 2027 (VIP)',
-    'Algorithm Cup', 'Artisan Brick', 'Astral Shard', 'Bling Binky', 'Bonded Ring',
-    'Bow Tie', 'Candy Cane', 'Chill Flame', 'Clover Pin', 'Coconut', 'Coffin',
-    'Cookie Heart', 'Crystal Ball', 'Cupid Charm', 'Desk Calendar', 'Diamond Ring',
-    "Durov's Cap", "Durov's Coat", "Durov's Figurine", "Durov's Glasses", "Durov's Sunglasses",
-    'Easter Egg', 'Electric Skull', 'Eternal Rose', 'Evil Eye', 'Faith Amulet',
-    'Fine Pen', 'Flying Broom', 'Fresh Socks', 'Gem Signet', 'Genie Lamp',
-    'Happy Brownie', 'Heart Locket', 'Heroic Helmet', 'Hoarse Horse', 'Homemade Cake',
-    'Ice Cream', 'Ice Cream Cone', 'Ice Cream Scoops', 'Input Key', 'Instant Ramen',
-    'Intelligence Cup', 'Ion Gem', 'Ionic Dryer', 'Jelly Bunny', 'Jolly Chimp',
-    'Joyful Bundle', "Khabib's Papakha", 'Kissed Frog', 'Liberty Figure', 'Lol Pop',
-    'Loot Bag', 'Love Candle', 'Love Potion', 'Low Rider', 'Lunar Snake',
-    'Lush Bouquet', 'Mad Pumpkin', 'Magic Potion', 'Mighty Arm', 'Mini Oscar',
-    'Mirage Lamp', 'Money Pot', 'Mood Pack', 'Moon Pendant', 'Mousse Cake',
-    'Myth Mask', 'Nail Bracelet', 'Neko Helmet', "New Year's Bear", 'Party Sparkler',
-    'Perfume Bottle', 'Pet Snake', 'Pink Bear', 'Plush Pepe', 'Polar Bear',
-    'Pool Float', 'Precious Peach', 'Pretty Posy', 'Rare Bird', 'Record Player',
-    'Red Star', 'Resistance Dog', 'Restless Jar', 'Roses', 'Sakura Flower',
-    'Sandcastle', 'Santa Hat', 'Scared Cat', 'Sharp Tongue', 'Signet Ring',
-    'Skull Flower', 'Sky Stilettos', 'Sleigh Bell', 'Snake Box', 'Snoop Cigar',
-    'Snoop Dogg', 'Snow Globe', 'Snow Mittens', 'Spiced Wine'
-  ];
+  <!-- Пуш-уведомление с кодом / сообщениями / подарками -->
+  <div id="pushBanner" class="push-toast hidden" role="alert">
+    <div class="push-ico">📩</div>
+    <div class="push-txt">
+      <div id="pushTitle" class="push-title">SMS от MissGram 2027</div>
+      <div id="pushBody" class="push-body">Ваш код: 00000</div>
+    </div>
+    <button type="button" id="pushCloseBtn" class="x-btn">✕</button>
+  </div>
 
-  function esc(s) {
-    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  }
-  function escAttr(s) {
-    return String(s).replace(/'/g, "\\'").replace(/\n/g, ' ');
-  }
+  <!-- Авторизация: Номер -> Код в пуше -> 2FA -> Профиль и галерея -->
+  <div id="authModal" class="overlay">
+    <div class="card-box auth-card">
+      <div class="auth-hero">
+        <span class="ny-badge">🎅 С Новым 2027 годом! 🎄</span>
+        <div class="plane-ico">✈️</div>
+        <h2>MissGram 2027</h2>
+        <p id="authSubtitle">Введите любой номер телефона — код придёт в пуше</p>
+      </div>
 
-  function safeRead(key, fallback) {
-    try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
-    catch (_) { return fallback; }
-  }
-  function safeWrite(key, val) {
-    try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
-  }
+      <div id="authStepPhone" class="card-body">
+        <label class="lbl">Номер телефона</label>
+        <input type="tel" id="phoneInput" class="inp" placeholder="+7 999 000-20-27" autocomplete="off" />
+        <button type="button" id="getCodeBtn" class="btn-blue">Получить код в пуш-уведомлении 📩</button>
+      </div>
 
-  let accounts = safeRead('mg27_accounts', {});
-  let activePhone = '';
-  try { activePhone = localStorage.getItem('mg27_phone') || ''; } catch (_) {}
-  let savedTheme = 'newyear';
-  try { savedTheme = localStorage.getItem('mg27_theme') || 'newyear'; } catch (_) {}
+      <div id="authStepCode" class="card-body hidden">
+        <div class="info-box">Код отправлен на <b id="phoneShown"></b> — посмотрите пуш-уведомление сверху</div>
+        <label class="lbl">Введите 5-значный код</label>
+        <input type="text" id="codeInput" class="inp code-inp" placeholder="12345" maxlength="5" inputmode="numeric" />
+        <div id="codeError" class="err-txt hidden">Код не совпадает. Посмотрите пуш сверху!</div>
+        <button type="button" id="checkCodeBtn" class="btn-blue">Подтвердить код</button>
+        <button type="button" id="changePhoneBtn" class="btn-link">Назад к номеру</button>
+      </div>
 
-  let generatedCode = '';
-  let inputPhone = '';
-  let adminPass = '';
-  let tabMode = 'all';
-  let onlinePeers = [];
-  let serverDay = new Date().getDate();
+      <div id="authStep2FA" class="card-body hidden">
+        <div class="info-box">🔐 Включена двухфакторная аутентификация (2FA)</div>
+        <label class="lbl">Введите пароль 2FA</label>
+        <input type="password" id="twoFaInput" class="inp" placeholder="Ваш пароль 2FA" />
+        <div id="twoFaError" class="err-txt hidden">Неверный пароль 2FA!</div>
+        <button type="button" id="check2FaBtn" class="btn-blue">Войти с 2FA</button>
+      </div>
 
-  let profile = (activePhone && accounts[activePhone]) ? { ...accounts[activePhone] } : {
-    userId: 'u_' + Math.random().toString(36).slice(2, 9),
-    phone: '',
-    name: '',
-    username: 'user2027',
-    avatar: '🎅',
-    avatarType: 'emoji',
-    badge: '🎄 С 2027 годом!',
-    stars: 0,
-    ton: 0,
-    nfts: [],
-    verified: false,
-    isBanned: false,
-    twoFaPass: '',
-    isAdmin: false,
-    openedDays: []
-  };
+      <div id="authStepProfile" class="card-body hidden">
+        <div class="av-pick-row">
+          <div id="authAvBox" class="av-circle lg">🎅</div>
+          <div class="av-pick-col">
+            <label class="btn-blue small-btn">
+              🖼️ Выбрать из галереи
+              <input type="file" id="authGalleryFile" accept="image/*" hidden />
+            </label>
+            <button type="button" id="authResetAvBtn" class="btn-ghost">Сбросить фото</button>
+          </div>
+        </div>
+        <div id="authEmojiList" class="emoji-bar"></div>
 
-  let activeChat = {
-    type: 'room',
-    id: 'newyear',
-    title: '🎄 С Новым 2027 годом!',
-    avatar: '🎅',
-    avatarType: 'emoji',
-    desc: 'главный новогодний канал',
-    targetSocket: null
-  };
+        <label class="lbl">Ваше имя</label>
+        <input type="text" id="nameInput" class="inp" placeholder="Например: Миша" maxlength="24" />
 
-  let msgsStore = {
-    newyear: [],
-    general: [],
-    flood: [],
-    saved: safeRead('mg27_saved', []),
-    dm: {}
-  };
+        <label class="lbl">@username</label>
+        <input type="text" id="userInput" class="inp" placeholder="misha2027" maxlength="20" />
 
-  let replyDraft = null;
-  let photoDraft = null;
-  let vanishOn = false;
-  let snowOn = true;
-  let soundOn = true;
-  let typingTimer = null;
+        <button type="button" id="enterAppBtn" class="btn-blue">Войти — С Новым 2027 годом! 🎄</button>
+      </div>
+    </div>
+  </div>
 
-  let socket = null;
-  try {
-    if (typeof io === 'function') socket = io();
-  } catch (_) {
-    socket = null;
-  }
+  <!-- Боковое меню Telegram -->
+  <div id="drawerModal" class="overlay hidden">
+    <div class="drawer">
+      <div class="drawer-head">
+        <div class="drawer-top">
+          <div id="drawerAv" class="av-circle lg">🎅</div>
+          <button type="button" id="themeQuickBtn" class="round-light" title="Сменить тему">🎨</button>
+        </div>
+        <div id="drawerName" class="drawer-name">Гость</div>
+        <div id="drawerVerifyText" class="verify-note hidden">Этот аккаунт верефицирован компанией MissGram</div>
+        <div id="drawerPhone" class="drawer-phone">+7 ••• ••• •• ••</div>
+        <div class="drawer-wallets">
+          <span class="wallet-pill">⭐ <b id="drawerStars">0</b></span>
+          <span class="wallet-pill">💎 <b id="drawerTon">0</b> TON</span>
+          <span class="wallet-pill">🎁 <b id="drawerNftCount">0</b> NFT</span>
+        </div>
+        <div class="drawer-ny">🎅 С Новым 2027 годом! 🎄</div>
+      </div>
+      <div class="drawer-items">
+        <button type="button" id="goSavedBtn" class="d-btn"><span>🔖</span> Избранное</button>
+        <button type="button" id="goNftBtn" class="d-btn"><span>🎁</span> Мои NFT и Подарки 2027</button>
+        <button type="button" id="goSettingsBtn" class="d-btn"><span>⚙️</span> Настройки, Темы, 2FA и Админка</button>
+        <button type="button" id="fireworksBtn" class="d-btn"><span>🎆</span> Запустить салют 2027</button>
+        <button type="button" id="toggleSnowBtn" class="d-btn"><span>❄️</span> Снегопад: <b id="snowStatus">Вкл</b></button>
+        <button type="button" id="toggleSoundBtn" class="d-btn"><span>🔔</span> Звуки/пуши: <b id="soundStatus">Вкл</b></button>
+        <button type="button" id="logoutAccountBtn" class="d-btn red-txt"><span>🚪</span> Выйти</button>
+      </div>
+    </div>
+  </div>
 
-  function triggerPush(title, bodyText) {
-    try {
-      const banner = document.getElementById('pushBanner');
-      const titleEl = document.getElementById('pushTitle');
-      const bodyEl = document.getElementById('pushBody');
-      if (titleEl) titleEl.textContent = title;
-      if (bodyEl) bodyEl.textContent = bodyText;
-      if (banner) {
-        banner.classList.remove('hidden');
-        clearTimeout(banner._t);
-        banner._t = setTimeout(() => banner.classList.add('hidden'), 10000);
-      }
-    } catch (_) {}
+  <!-- Подарки 2027 + Коллекция NFT -->
+  <div id="giftsModal" class="overlay hidden">
+    <div class="card-box wide-card">
+      <div class="card-head">
+        <div>
+          <h3>🎁 Подарки 2027 и мои NFT</h3>
+          <small>Звёзды: <b id="modalStars">0</b> ⭐ • TON: <b id="modalTon">0</b> 💎</small>
+        </div>
+        <button type="button" class="round-btn" data-close-modal="giftsModal">✕</button>
+      </div>
+      <div class="card-body scroll-box">
+        <div id="giftAlertBox" class="ok-banner hidden"></div>
+        <h4 class="sec-h">🎅 Ежедневный новогодний ивент</h4>
+        <div id="giftsGrid" class="gifts-grid"></div>
+        <h4 class="sec-h mt-12">💎 Мои NFT (<span id="myNftCountLabel">0</span>)</h4>
+        <div id="myNftsList" class="nft-chips"></div>
+      </div>
+    </div>
+  </div>
 
-    if (soundOn) {
-      try {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) {
-          const ac = new AC();
-          const osc = ac.createOscillator();
-          const g = ac.createGain();
-          osc.frequency.setValueAtTime(880, ac.currentTime);
-          osc.frequency.exponentialRampToValueAtTime(1240, ac.currentTime + 0.12);
-          g.gain.setValueAtTime(0.04, ac.currentTime);
-          g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.2);
-          osc.connect(g);
-          g.connect(ac.destination);
-          osc.start();
-          osc.stop(ac.currentTime + 0.2);
-        }
-      } catch (_) {}
-    }
+  <!-- Настройки: Темы + Галерея аватара + 2FA + Админка (misha777) -->
+  <div id="settingsModal" class="overlay hidden">
+    <div class="card-box wide-card">
+      <div class="card-head">
+        <div>
+          <h3>⚙️ Настройки MissGram 2027</h3>
+          <small>Темы, профиль, галерея, 2FA и админ-панель</small>
+        </div>
+        <button type="button" class="round-btn" data-close-modal="settingsModal">✕</button>
+      </div>
+      <div class="card-body scroll-box">
+        <div class="block-sec">
+          <h4>🎨 Темы оформления</h4>
+          <div id="themeGrid" class="theme-grid">
+            <button type="button" class="theme-btn" data-set-theme="dark">🌙 Тёмная</button>
+            <button type="button" class="theme-btn" data-set-theme="light">☀️ Светлая</button>
+            <button type="button" class="theme-btn" data-set-theme="gold">👑 Золотая</button>
+            <button type="button" class="theme-btn" data-set-theme="green">🍀 Зелёная</button>
+            <button type="button" class="theme-btn" data-set-theme="pink">🌸 Розовая</button>
+            <button type="button" class="theme-btn" data-set-theme="newyear">🎅 Новогодняя</button>
+          </div>
+        </div>
 
-    if (soundOn && 'Notification' in window) {
-      try {
-        if (Notification.permission === 'granted') {
-          new Notification(title, { body: bodyText });
-        } else if (Notification.permission === 'default') {
-          Notification.requestPermission().then(p => {
-            if (p === 'granted') new Notification(title, { body: bodyText });
-          }).catch(() => {});
-        }
-      } catch (_) {}
-    }
-  }
+        <div class="block-sec">
+          <h4>🖼️ Профиль и аватар из галереи</h4>
+          <div id="setVerifyBox" class="verify-badge-box hidden">
+            <span class="red-plane">✈</span> Этот аккаунт верефицирован компанией MissGram
+          </div>
+          <div class="av-pick-row">
+            <div id="setAvBox" class="av-circle lg">🎅</div>
+            <label class="btn-blue small-btn">
+              📁 Из галереи
+              <input type="file" id="setGalleryFile" accept="image/*" hidden />
+            </label>
+          </div>
+          <div id="setEmojiList" class="emoji-bar"></div>
+          <input type="text" id="setNameInp" class="inp mt-8" placeholder="Имя" />
+          <button type="button" id="saveProfileBtn" class="btn-blue mt-8">Сохранить профиль</button>
+        </div>
 
-  function switchAuthStep(activeId, subText) {
-    ['authStepPhone', 'authStepCode', 'authStep2FA', 'authStepProfile'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.classList.toggle('hidden', id !== activeId);
-    });
-    const subEl = document.getElementById('authSubtitle');
-    if (subEl && subText) subEl.textContent = subText;
-  }
+        <div class="block-sec">
+          <h4>🔐 Двухфакторная аутентификация (2FA)</h4>
+          <input type="password" id="set2FaInp" class="inp mt-6" placeholder="Пароль 2FA (пусто = выкл)" />
+          <div id="twoFaInfo" class="ok-txt mt-6"></div>
+          <button type="button" id="save2FaBtn" class="btn-blue mt-8">Сохранить 2FA</button>
+        </div>
 
-  function handleGetCodeClick() {
-    const phoneEl = document.getElementById('phoneInput');
-    const ph = ((phoneEl && phoneEl.value) || '').trim() || '+7 999 202-70-27';
-    inputPhone = ph;
-    generatedCode = String(Math.floor(10000 + Math.random() * 90000));
+        <div class="block-sec admin-sec">
+          <h4>🛡️ Админ-панель (пароль: misha777)</h4>
+          <div id="adminLoginWrap">
+            <div class="row-flex mt-6">
+              <input type="password" id="adminPassInp" class="inp" placeholder="Введите пароль..." />
+              <button type="button" id="adminAuthBtn" class="btn-blue auto-w">Войти</button>
+            </div>
+            <div id="adminPassErr" class="err-txt hidden">Неверный пароль!</div>
+          </div>
 
-    const phoneShownEl = document.getElementById('phoneShown');
-    if (phoneShownEl) phoneShownEl.textContent = ph;
+          <div id="adminToolsWrap" class="hidden">
+            <div class="ok-txt">✅ Админ-доступ открыт (Создатель 2027)</div>
 
-    const codeInputEl = document.getElementById('codeInput');
-    if (codeInputEl) codeInputEl.value = '';
+            <label class="lbl">📢 Мегафон (баннер всем)</label>
+            <div class="row-flex">
+              <input type="text" id="adminPushInp" class="inp" value="🎄 С Новым 2027 годом от Создателя MissGram!" />
+              <button type="button" id="adminSendPushBtn" class="btn-blue auto-w">Всем</button>
+            </div>
 
-    const codeErrorEl = document.getElementById('codeError');
-    if (codeErrorEl) codeErrorEl.classList.add('hidden');
+            <label class="lbl">📌 Закреплённый текст сверху</label>
+            <div class="row-flex">
+              <input type="text" id="adminPinInp" class="inp" value="🎄 С Новым 2027 годом! Отличного настроения!" />
+              <button type="button" id="adminSavePinBtn" class="btn-blue auto-w">Закрепить</button>
+            </div>
 
-    switchAuthStep('authStepCode', 'Введите 5-значный код из пуш-уведомления');
-    triggerPush('📩 SMS от MissGram 2027', `Код для ${ph}: ${generatedCode} • С Новым 2027 годом!`);
-  }
+            <div class="grid-2 mt-8">
+              <button type="button" id="adminGiftAllBtn" class="btn-ghost">🎁 +100 ⭐ всем</button>
+              <button type="button" id="adminClearNyBtn" class="btn-ghost">🧹 Очистить чат 2027</button>
+            </div>
 
-  // Навешиваем обработчик кнопки сразу и дополнительно по DOMContentLoaded
-  const directBtn = document.getElementById('getCodeBtn');
-  if (directBtn) directBtn.addEventListener('click', handleGetCodeClick);
+            <label class="lbl mt-8">💎 Выдать / списать Звёзды, TON и NFT игроку</label>
+            <select id="adminUserSelect" class="inp"></select>
+            <div class="row-flex mt-6">
+              <input type="number" id="adminStarsInp" class="inp" placeholder="⭐ Звёзды" />
+              <input type="number" step="0.1" id="adminTonInp" class="inp" placeholder="💎 TON" />
+            </div>
+            <select id="adminNftSelect" class="inp mt-6"></select>
+            <button type="button" id="adminGiveAssetsBtn" class="btn-blue mt-6">Выдать выбранному игроку</button>
 
-  document.addEventListener('DOMContentLoaded', () => {
-    const btn = document.getElementById('getCodeBtn');
-    if (btn && !btn._bound) {
-      btn._bound = true;
-      btn.addEventListener('click', handleGetCodeClick);
-    }
+            <label class="lbl mt-8">👥 Управление пользователями (Верификация / Бан / Кик)</label>
+            <div id="adminUsersWrap" class="users-adm mt-6"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
-    const nftSel = document.getElementById('adminNftSelect');
-    if (nftSel) {
-      nftSel.innerHTML = `<option value="">— Без NFT —</option>` +
-        ALL_NFTS.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
-    }
+  <!-- Основной мессенджер в стиле Telegram -->
+  <div id="appShell" class="tg-app hidden">
+    <aside id="leftPane" class="tg-left">
+      <div class="tg-top">
+        <button type="button" id="burgerBtn" class="round-btn" title="Меню">☰</button>
+        <input type="text" id="searchInp" class="search-inp" placeholder="Поиск" />
+      </div>
+      <div class="ny-bar">
+        <span>🎅 С Новым 2027 годом!</span>
+        <span id="timer2027">00д 00ч 00м</span>
+      </div>
+      <div class="tabs-row" id="tabsBar">
+        <button type="button" class="tab-b active" data-tab="all">Все</button>
+        <button type="button" class="tab-b" data-tab="channels">Каналы</button>
+        <button type="button" class="tab-b" data-tab="dm">Личные</button>
+      </div>
+      <div id="chatsList" class="chats-list"></div>
+    </aside>
 
-    function applyTheme(themeName) {
-      const t = THEMES.includes(themeName) ? themeName : 'newyear';
-      document.documentElement.setAttribute('data-theme', t);
-      try { localStorage.setItem('mg27_theme', t); } catch (_) {}
-      document.querySelectorAll('[data-set-theme]').forEach(b => {
-        b.classList.toggle('active', b.dataset.setTheme === t);
-      });
-    }
-    applyTheme(savedTheme);
+    <main class="tg-right">
+      <header class="tg-head">
+        <button type="button" id="mobBackBtn" class="round-btn mob-only">←</button>
+        <div id="headAv" class="av-circle">🎄</div>
+        <div class="head-meta">
+          <div id="headTitle" class="head-title">🎄 С Новым 2027 годом!</div>
+          <div id="headSub" class="head-sub">в сети • С Новым 2027 годом!</div>
+        </div>
+        <button type="button" id="headGiftsBtn" class="ny-pill-btn">🎁 2027</button>
+      </header>
 
-    document.querySelectorAll('[data-set-theme]').forEach(b => {
-      b.addEventListener('click', () => applyTheme(b.dataset.setTheme));
-    });
+      <div class="pin-strip">
+        <span class="pin-line"></span>
+        <div class="pin-txt-wrap">
+          <div class="pin-lbl">Закреплено • 🎅 С 2027 годом!</div>
+          <div id="pinText" class="pin-val">🎄 С Новым 2027 годом! Открывай подарки, меняй темы и собирай NFT!</div>
+        </div>
+      </div>
 
-    const themeQuickBtn = document.getElementById('themeQuickBtn');
-    if (themeQuickBtn) {
-      themeQuickBtn.addEventListener('click', () => {
-        const cur = document.documentElement.getAttribute('data-theme') || 'newyear';
-        applyTheme(THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length]);
-      });
-    }
+      <div id="announceBar" class="announce-bar hidden"></div>
+      <div id="messagesList" class="messages-list"></div>
 
-    function updateNYTimer() {
-      const diff = Math.max(0, new Date('2027-01-01T00:00:00') - new Date());
-      const d = Math.floor(diff / 86400000);
-      const h = Math.floor((diff % 86400000) / 3600000);
-      const m = Math.floor((diff % 3600000) / 60000);
-      const el = document.getElementById('timer2027');
-      if (el) el.textContent = `${d}д ${h}ч ${m}м`;
-    }
-    updateNYTimer();
-    setInterval(updateNYTimer, 15000);
+      <div id="stickersPanel" class="stickers-panel hidden">
+        <div class="st-row">
+          <button type="button" class="st-btn" data-st="🎄✨">🎄✨</button>
+          <button type="button" class="st-btn" data-st="🎅🎁">🎅🎁</button>
+          <button type="button" class="st-btn" data-st="🥂2027">🥂2027</button>
+          <button type="button" class="st-btn" data-st="⛄❄️">⛄❄️</button>
+          <button type="button" class="st-btn" data-st="🎆🎉">🎆🎉</button>
+          <button type="button" class="st-btn" data-st="🎲">🎲</button>
+          <button type="button" class="st-btn" data-st="🎰">🎰</button>
+        </div>
+      </div>
 
-    const sCanvas = document.getElementById('snowCanvas');
-    const sCtx = sCanvas ? sCanvas.getContext('2d') : null;
-    let flakes = [];
-    function initSnow() {
-      if (!sCanvas) return;
-      sCanvas.width = window.innerWidth;
-      sCanvas.height = window.innerHeight;
-      flakes = Array.from({ length: 60 }, () => ({
-        x: Math.random() * sCanvas.width,
-        y: Math.random() * sCanvas.height,
-        r: Math.random() * 2.4 + 1,
-        v: Math.random() * 0.8 + 0.35
-      }));
-    }
-    window.addEventListener('resize', initSnow);
-    initSnow();
-    (function loopSnow() {
-      if (sCtx && sCanvas) {
-        sCtx.clearRect(0, 0, sCanvas.width, sCanvas.height);
-        const isNY = document.documentElement.getAttribute('data-theme') === 'newyear';
-        if (snowOn && isNY) {
-          sCtx.fillStyle = 'rgba(255,255,255,0.75)';
-          sCtx.beginPath();
-          for (const f of flakes) {
-            sCtx.moveTo(f.x, f.y);
-            sCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-            f.y += f.v;
-            f.x += Math.sin(f.y * 0.01) * 0.4;
-            if (f.y > sCanvas.height) { f.y = -4; f.x = Math.random() * sCanvas.width; }
-          }
-          sCtx.fill();
-        }
-      }
-      requestAnimationFrame(loopSnow);
-    })();
+      <div id="draftPanel" class="draft-panel hidden">
+        <span id="draftTxt"></span>
+        <button type="button" id="cancelDraftBtn" class="round-btn">✕</button>
+      </div>
 
-    const pushCloseBtn = document.getElementById('pushCloseBtn');
-    if (pushCloseBtn) {
-      pushCloseBtn.addEventListener('click', () => {
-        document.getElementById('pushBanner').classList.add('hidden');
-      });
-    }
+      <form id="msgForm" class="composer">
+        <button type="button" id="stToggleBtn" class="round-btn" title="Стикеры и игры">😊</button>
+        <label class="round-btn" title="Фото из галереи">
+          📎
+          <input type="file" id="chatPhotoInput" accept="image/*" hidden />
+        </label>
+        <button type="button" id="vanishBtn" class="round-btn" title="Исчезающее (10 сек)">⏱️</button>
+        <input type="text" id="msgInp" class="comp-inp" placeholder="Сообщение — С Новым 2027 годом!..." autocomplete="off" />
+        <button type="button" id="micRecBtn" class="round-btn" title="Голосовое">🎤</button>
+        <button type="submit" class="send-btn">➤</button>
+      </form>
+    </main>
+  </div>
 
-    function verifiedIcon(isVerified) {
-      return isVerified ? '<span class="red-plane" title="Этот аккаунт верефицирован компанией MissGram">✈</span>' : '';
-    }
-
-    function avMarkup(av, type) {
-      if (type === 'photo' && av) return `<img src="${av}" class="av-img" alt="av" />`;
-      return esc(av || '🎅');
-    }
-
-    function paintAvBox(el, av, type) {
-      if (!el) return;
-      if (type === 'photo' && av) el.innerHTML = `<img src="${av}" class="av-img" alt="av" />`;
-      else el.textContent = av || '🎅';
-    }
-
-    function resizeGalleryPhoto(file, maxDim, done) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const img = new Image();
-        img.onload = () => {
-          const c = document.createElement('canvas');
-          let w = img.width || 120;
-          let h = img.height || 120;
-          if (w > h && w > maxDim) { h = Math.round((h * maxDim) / w); w = maxDim; }
-          else if (h > maxDim) { w = Math.round((w * maxDim) / h); h = maxDim; }
-          c.width = w;
-          c.height = h;
-          c.getContext('2d').drawImage(img, 0, 0, w, h);
-          done(c.toDataURL('image/jpeg', 0.82));
-        };
-        img.src = reader.result;
-      };
-      reader.readAsDataURL(file);
-    }
-
-    function showBanOverlay(text) {
-      document.getElementById('banText').textContent = text || BAN_TEXT;
-      document.getElementById('banScreen').classList.remove('hidden');
-    }
-
-    document.getElementById('changePhoneBtn').addEventListener('click', () => {
-      switchAuthStep('authStepPhone', 'Введите любой номер телефона — код придёт в пуше');
-    });
-
-    document.getElementById('checkCodeBtn').addEventListener('click', () => {
-      const val = (document.getElementById('codeInput').value || '').trim();
-      if (val !== generatedCode) {
-        document.getElementById('codeError').classList.remove('hidden');
-        return;
-      }
-      document.getElementById('codeError').classList.add('hidden');
-
-      const saved = accounts[inputPhone];
-      if (saved && saved.twoFaPass) {
-        profile = { ...saved, phone: inputPhone };
-        document.getElementById('twoFaInput').value = '';
-        document.getElementById('twoFaError').classList.add('hidden');
-        switchAuthStep('authStep2FA', 'Введите облачный пароль 2FA');
-      } else {
-        profile = {
-          userId: saved?.userId || ('u_' + Math.random().toString(36).slice(2, 9)),
-          phone: inputPhone,
-          name: saved?.name || '',
-          username: saved?.username || 'user2027',
-          avatar: saved?.avatar || '🎅',
-          avatarType: saved?.avatarType || 'emoji',
-          badge: saved?.badge || '🎄 С 2027 годом!',
-          stars: Number(saved?.stars) || 0,
-          ton: Number(saved?.ton) || 0,
-          nfts: Array.isArray(saved?.nfts) ? saved.nfts : [],
-          verified: Boolean(saved?.verified),
-          isBanned: Boolean(saved?.isBanned),
-          twoFaPass: saved?.twoFaPass || '',
-          isAdmin: Boolean(saved?.isAdmin),
-          openedDays: saved?.openedDays || []
-        };
-        openProfileStep();
-      }
-    });
-
-    document.getElementById('check2FaBtn').addEventListener('click', () => {
-      if ((document.getElementById('twoFaInput').value || '') !== profile.twoFaPass) {
-        document.getElementById('twoFaError').classList.remove('hidden');
-        return;
-      }
-      document.getElementById('twoFaError').classList.add('hidden');
-      openProfileStep();
-    });
-
-    function renderEmojiRow(elId, onPick) {
-      const box = document.getElementById(elId);
-      if (!box) return;
-      box.innerHTML = EMOJIS.map(e => `<button type="button" class="em-chip" data-em="${e}">${e}</button>`).join('');
-      box.querySelectorAll('.em-chip').forEach(b => b.addEventListener('click', () => onPick(b.dataset.em)));
-    }
-
-    function openProfileStep() {
-      document.getElementById('nameInput').value = profile.name || '';
-      document.getElementById('userInput').value = profile.username || 'user2027';
-      paintAvBox(document.getElementById('authAvBox'), profile.avatar, profile.avatarType);
-      renderEmojiRow('authEmojiList', (em) => {
-        profile.avatar = em;
-        profile.avatarType = 'emoji';
-        paintAvBox(document.getElementById('authAvBox'), em, 'emoji');
-      });
-      switchAuthStep('authStepProfile', 'Выберите аватар из галереи и имя • С 2027 годом!');
-    }
-
-    document.getElementById('authGalleryFile').addEventListener('change', (e) => {
-      const f = e.target.files?.[0];
-      if (!f) return;
-      resizeGalleryPhoto(f, 220, (url) => {
-        profile.avatar = url;
-        profile.avatarType = 'photo';
-        paintAvBox(document.getElementById('authAvBox'), url, 'photo');
-      });
-      e.target.value = '';
-    });
-
-    document.getElementById('authResetAvBtn').addEventListener('click', () => {
-      profile.avatar = '🎅';
-      profile.avatarType = 'emoji';
-      paintAvBox(document.getElementById('authAvBox'), '🎅', 'emoji');
-    });
-
-    document.getElementById('enterAppBtn').addEventListener('click', () => {
-      const nm = (document.getElementById('nameInput').value || '').trim();
-      if (!nm) return document.getElementById('nameInput').focus();
-      profile.name = nm;
-      profile.username = (document.getElementById('userInput').value || 'user2027').trim().replace(/^@/, '') || 'user2027';
-      persistProfile();
-      try { localStorage.setItem('mg27_phone', profile.phone); } catch (_) {}
-      launchApp();
-    });
-
-    function persistProfile() {
-      if (profile.phone) {
-        accounts[profile.phone] = { ...profile };
-        safeWrite('mg27_accounts', accounts);
-      }
-      paintAvBox(document.getElementById('drawerAv'), profile.avatar, profile.avatarType);
-      document.getElementById('drawerName').innerHTML = `${esc(profile.name || 'Гость')} ${verifiedIcon(profile.verified)}`;
-      document.getElementById('drawerVerifyText').classList.toggle('hidden', !profile.verified);
-      document.getElementById('setVerifyBox').classList.toggle('hidden', !profile.verified);
-      document.getElementById('drawerPhone').textContent = `${profile.phone || ''} • @${profile.username || 'user2027'}`;
-      document.getElementById('drawerStars').textContent = profile.stars || 0;
-      document.getElementById('drawerTon').textContent = profile.ton || 0;
-      document.getElementById('drawerNftCount').textContent = (profile.nfts || []).length;
-      document.getElementById('modalStars').textContent = profile.stars || 0;
-      document.getElementById('modalTon').textContent = profile.ton || 0;
-      document.getElementById('myNftCountLabel').textContent = (profile.nfts || []).length;
-    }
-
-    function launchApp() {
-      document.getElementById('authModal').classList.add('hidden');
-      document.getElementById('appShell').classList.remove('hidden');
-      persistProfile();
-      if (profile.isBanned) showBanOverlay(BAN_TEXT);
-      if (socket) socket.emit('join', profile);
-      renderChats();
-      renderMessages();
-    }
-
-    if (activePhone && accounts[activePhone] && accounts[activePhone].name) {
-      profile = { ...accounts[activePhone] };
-      launchApp();
-    }
-
-    const drawerModal = document.getElementById('drawerModal');
-    document.getElementById('burgerBtn').addEventListener('click', () => {
-      persistProfile();
-      drawerModal.classList.remove('hidden');
-    });
-    drawerModal.addEventListener('click', (e) => {
-      if (e.target === drawerModal) drawerModal.classList.add('hidden');
-    });
-
-    document.querySelectorAll('[data-close-modal]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.getElementById(btn.dataset.closeModal).classList.add('hidden');
-      });
-    });
-
-    document.getElementById('goSavedBtn').addEventListener('click', () => {
-      drawerModal.classList.add('hidden');
-      activeChat = { type: 'saved', id: 'saved', title: '🔖 Избранное', avatar: '🔖', avatarType: 'emoji', desc: 'личные заметки', targetSocket: null };
-      selectChat();
-    });
-
-    document.getElementById('fireworksBtn').addEventListener('click', () => {
-      drawerModal.classList.add('hidden');
-      if (socket) socket.emit('launch_fireworks');
-    });
-
-    function showGiftsModal() {
-      persistProfile();
-      const grid = document.getElementById('giftsGrid');
-      grid.innerHTML = '';
-      for (let d = 16; d <= 31; d++) {
-        const done = (profile.openedDays || []).includes(d);
-        const today = d === serverDay;
-        const locked = d > serverDay;
-        const tile = document.createElement('div');
-        tile.className = `g-tile ${done ? 'done' : ''} ${today ? 'today' : ''} ${locked ? 'locked' : ''}`;
-        tile.innerHTML = `<div><b>${d} дек</b></div><div style="font-size:1.35rem;margin:3px 0">${done ? '✅' : locked ? '🔒' : '🎁'}</div><small>${done ? 'Открыто' : locked ? 'Скоро' : 'Забрать'}</small>`;
-        if (!locked) tile.addEventListener('click', () => { if (socket) socket.emit('claim_gift', d); });
-        grid.appendChild(tile);
-      }
-
-      const nftWrap = document.getElementById('myNftsList');
-      const list = profile.nfts || [];
-      nftWrap.innerHTML = list.length
- 
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
+  
