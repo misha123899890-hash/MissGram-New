@@ -1,309 +1,478 @@
-<!DOCTYPE html>
-<html lang="ru" data-theme="newyear">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MissGram — С Новым 2027 годом!</title>
-  <link rel="stylesheet" href="style.css" />
-</head>
-<body>
-  <canvas id="snowCanvas"></canvas>
+const socket = io();
+let currentUser = null;
+let allChats = [];
+let allUsers = [];
+let activeChat = null;
+let tempPhone = '';
 
-  <!-- Экран блокировки аккаунта -->
-  <div id="banScreen" class="ban-overlay hidden">
-    <div class="ban-card">
-      <div class="ban-icon">⛔</div>
-      <h2>Аккаунт заблокирован</h2>
-      <p id="banText">Ваш аккаунт был заблокирован администрацией MissGram по причине нарушений правил платформы</p>
-      <div class="ban-sub">Служба безопасности MissGram</div>
-    </div>
-  </div>
+const SHOP_ITEMS = [
+  { name: 'Снеговик 2027', emoji: '⛄', price: 500, image: 'https://i.postimg.cc/rpk4HBqF/fb3384b6cb5396e267b6825d56db62f0.jpg' },
+  { name: 'Ёлка 2027', emoji: '🎄', price: 1000, image: 'https://i.postimg.cc/NjTTpsvg/9b652fe11b2ccf7521b93408c0f85457.jpg' },
+  { name: 'Подарок 2027', emoji: '🎁', price: 2000, image: 'https://i.postimg.cc/RZffXSxN/9fb22e6864d97e911556cdab466903a3.jpg' },
+  { name: 'Дед Мороз 2027', emoji: '🎅', price: 5000, image: 'https://i.postimg.cc/43gc0DXf/a9399d55b3dc77b7435cf5abaae8fb33.jpg' }
+];
 
-  <!-- Пуш-уведомление с кодом / сообщениями / подарками -->
-  <div id="pushBanner" class="push-toast hidden" role="alert">
-    <div class="push-ico">📩</div>
-    <div class="push-txt">
-      <div id="pushTitle" class="push-title">SMS от MissGram 2027</div>
-      <div id="pushBody" class="push-body">Ваш код: 00000</div>
-    </div>
-    <button type="button" id="pushCloseBtn" class="x-btn">✕</button>
-  </div>
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
 
-  <!-- Авторизация: Номер -> Код в пуше -> 2FA -> Профиль и галерея -->
-  <div id="authModal" class="overlay">
-    <div class="card-box auth-card">
-      <div class="auth-hero">
-        <span class="ny-badge">🎅 С Новым 2027 годом! 🎄</span>
-        <div class="plane-ico">✈️</div>
-        <h2>MissGram 2027</h2>
-        <p id="authSubtitle">Введите любой номер телефона — код придёт в пуше</p>
-      </div>
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
 
-      <div id="authStepPhone" class="card-body">
-        <label class="lbl">Номер телефона</label>
-        <input type="tel" id="phoneInput" class="inp" placeholder="+7 999 000-20-27" autocomplete="off" />
-        <button type="button" id="getCodeBtn" class="btn-blue">Получить код в пуш-уведомлении 📩</button>
-      </div>
+// --- АВТОРИЗАЦИЯ ---
+function requestCode() {
+  const countryCode = document.getElementById('country-code').value;
+  const rawPhone = document.getElementById('inp-phone').value.trim();
+  tempPhone = countryCode + rawPhone.replace(/[^\d]/g, '');
+  socket.emit('request_code', { phone: tempPhone });
+}
 
-      <div id="authStepCode" class="card-body hidden">
-        <div class="info-box">Код отправлен на <b id="phoneShown"></b> — посмотрите пуш-уведомление сверху</div>
-        <label class="lbl">Введите 5-значный код</label>
-        <input type="text" id="codeInput" class="inp code-inp" placeholder="12345" maxlength="5" inputmode="numeric" />
-        <div id="codeError" class="err-txt hidden">Код не совпадает. Посмотрите пуш сверху!</div>
-        <button type="button" id="checkCodeBtn" class="btn-blue">Подтвердить код</button>
-        <button type="button" id="changePhoneBtn" class="btn-link">Назад к номеру</button>
-      </div>
+socket.on('code_sent', ({ phone, demoCode }) => {
+  tempPhone = phone;
+  document.getElementById('auth-screen').classList.add('hidden');
+  document.getElementById('step-code').classList.remove('hidden');
+  document.getElementById('code-phone-title').textContent = phone;
+  toast('Код: ' + demoCode);
+});
 
-      <div id="authStep2FA" class="card-body hidden">
-        <div class="info-box">🔐 Включена двухфакторная аутентификация (2FA)</div>
-        <label class="lbl">Введите пароль 2FA</label>
-        <input type="password" id="twoFaInput" class="inp" placeholder="Ваш пароль 2FA" />
-        <div id="twoFaError" class="err-txt hidden">Неверный пароль 2FA!</div>
-        <button type="button" id="check2FaBtn" class="btn-blue">Войти с 2FA</button>
-      </div>
+function verifyCode() {
+  socket.emit('verify_code', { phone: tempPhone, code: document.getElementById('inp-code').value, deviceId: navigator.userAgent });
+}
 
-      <div id="authStepProfile" class="card-body hidden">
-        <div class="av-pick-row">
-          <div id="authAvBox" class="av-circle lg">🎅</div>
-          <div class="av-pick-col">
-            <label class="btn-blue small-btn">
-              🖼️ Выбрать из галереи
-              <input type="file" id="authGalleryFile" accept="image/*" hidden />
-            </label>
-            <button type="button" id="authResetAvBtn" class="btn-ghost">Сбросить фото</button>
-          </div>
-        </div>
-        <div id="authEmojiList" class="emoji-bar"></div>
+socket.on('need_register', ({ phone }) => {
+  tempPhone = phone;
+  document.getElementById('step-code').classList.add('hidden');
+  document.getElementById('step-reg').classList.remove('hidden');
+});
 
-        <label class="lbl">Ваше имя</label>
-        <input type="text" id="nameInput" class="inp" placeholder="Например: Миша" maxlength="24" />
+function completeRegister() {
+  socket.emit('complete_register', {
+    phone: tempPhone,
+    firstName: document.getElementById('inp-fname').value,
+    lastName: document.getElementById('inp-lname').value,
+    username: document.getElementById('inp-uname').value,
+    password: document.getElementById('inp-reg-pass').value,
+    deviceId: navigator.userAgent
+  });
+}
 
-        <label class="lbl">@username</label>
-        <input type="text" id="userInput" class="inp" placeholder="misha2027" maxlength="20" />
+socket.on('auth_err', (msg) => toast('⚠️ ' + msg));
+socket.on('toast_err', (msg) => toast('⚠️ ' + msg));
+socket.on('toast_ok', (msg) => toast(msg));
+socket.on('account_frozen', () => toast('❄️ Аккаунт заморожен'));
 
-        <button type="button" id="enterAppBtn" class="btn-blue">Войти — С Новым 2027 годом! 🎄</button>
-      </div>
-    </div>
-  </div>
+socket.on('auth_ok', ({ user, chats, users }) => {
+  currentUser = user;
+  allChats = chats;
+  allUsers = users;
+  localStorage.setItem('missgram_phone', user.phone);
+  document.cookie = `missgram_phone=${user.phone}; max-age=${365*24*60*60}; path=/; SameSite=Lax`;
+  document.getElementById('auth-screen').classList.add('hidden');
+  document.getElementById('step-code').classList.add('hidden');
+  document.getElementById('step-pass').classList.add('hidden');
+  document.getElementById('step-reg').classList.add('hidden');
+  switchTab('chats');
+  updateUI();
+});
 
-  <!-- Боковое меню Telegram -->
-  <div id="drawerModal" class="overlay hidden">
-    <div class="drawer">
-      <div class="drawer-head">
-        <div class="drawer-top">
-          <div id="drawerAv" class="av-circle lg">🎅</div>
-          <button type="button" id="themeQuickBtn" class="round-light" title="Сменить тему">🎨</button>
-        </div>
-        <div id="drawerName" class="drawer-name">Гость</div>
-        <div id="drawerVerifyText" class="verify-note hidden">Этот аккаунт верефицирован компанией MissGram</div>
-        <div id="drawerPhone" class="drawer-phone">+7 ••• ••• •• ••</div>
-        <div class="drawer-wallets">
-          <span class="wallet-pill">⭐ <b id="drawerStars">0</b></span>
-          <span class="wallet-pill">💎 <b id="drawerTon">0</b> TON</span>
-          <span class="wallet-pill">🎁 <b id="drawerNftCount">0</b> NFT</span>
-        </div>
-        <div class="drawer-ny">🎅 С Новым 2027 годом! 🎄</div>
-      </div>
-      <div class="drawer-items">
-        <button type="button" id="goSavedBtn" class="d-btn"><span>🔖</span> Избранное</button>
-        <button type="button" id="goNftBtn" class="d-btn"><span>🎁</span> Мои NFT и Подарки 2027</button>
-        <button type="button" id="goSettingsBtn" class="d-btn"><span>⚙️</span> Настройки, Темы, 2FA и Админка</button>
-        <button type="button" id="fireworksBtn" class="d-btn"><span>🎆</span> Запустить салют 2027</button>
-        <button type="button" id="toggleSnowBtn" class="d-btn"><span>❄️</span> Снегопад: <b id="snowStatus">Вкл</b></button>
-        <button type="button" id="toggleSoundBtn" class="d-btn"><span>🔔</span> Звуки/пуши: <b id="soundStatus">Вкл</b></button>
-        <button type="button" id="logoutAccountBtn" class="d-btn red-txt"><span>🚪</span> Выйти</button>
-      </div>
-    </div>
-  </div>
+socket.on('user_updated', (user) => { currentUser = user; updateUI(); });
+socket.on('users_updated', (users) => { allUsers = users; renderContacts(); });
 
-  <!-- Подарки 2027 + Коллекция NFT -->
-  <div id="giftsModal" class="overlay hidden">
-    <div class="card-box wide-card">
-      <div class="card-head">
-        <div>
-          <h3>🎁 Подарки 2027 и мои NFT</h3>
-          <small>Звёзды: <b id="modalStars">0</b> ⭐ • TON: <b id="modalTon">0</b> 💎</small>
-        </div>
-        <button type="button" class="round-btn" data-close-modal="giftsModal">✕</button>
-      </div>
-      <div class="card-body scroll-box">
-        <div id="giftAlertBox" class="ok-banner hidden"></div>
-        <h4 class="sec-h">🎅 Ежедневный новогодний ивент</h4>
-        <div id="giftsGrid" class="gifts-grid"></div>
-        <h4 class="sec-h mt-12">💎 Мои NFT (<span id="myNftCountLabel">0</span>)</h4>
-        <div id="myNftsList" class="nft-chips"></div>
-      </div>
-    </div>
-  </div>
+// --- ПРОФИЛЬ (Этап 2) ---
+function updateUI() {
+  if (!currentUser) return;
+  const avatarEl = document.getElementById('prof-avatar');
+  if (currentUser.avatar) {
+    avatarEl.style.backgroundImage = `url(${currentUser.avatar})`;
+    avatarEl.textContent = '';
+  } else {
+    avatarEl.style.backgroundImage = 'none';
+    avatarEl.textContent = (currentUser.firstName || 'U').charAt(0).toUpperCase();
+  }
+  // Цветной ник
+  const nameEl = document.getElementById('prof-name');
+  nameEl.textContent = `${currentUser.firstName} ${currentUser.lastName || ''}`.trim();
+  if (currentUser.nickColor) nameEl.style.color = currentUser.nickColor;
+  else nameEl.style.color = 'var(--text)';
 
-  <!-- Настройки: Темы + Галерея аватара + 2FA + Админка (misha777) -->
-  <div id="settingsModal" class="overlay hidden">
-    <div class="card-box wide-card">
-      <div class="card-head">
-        <div>
-          <h3>⚙️ Настройки MissGram 2027</h3>
-          <small>Темы, профиль, галерея, 2FA и админ-панель</small>
-        </div>
-        <button type="button" class="round-btn" data-close-modal="settingsModal">✕</button>
-      </div>
-      <div class="card-body scroll-box">
-        <div class="block-sec">
-          <h4>🎨 Темы оформления</h4>
-          <div id="themeGrid" class="theme-grid">
-            <button type="button" class="theme-btn" data-set-theme="dark">🌙 Тёмная</button>
-            <button type="button" class="theme-btn" data-set-theme="light">☀️ Светлая</button>
-            <button type="button" class="theme-btn" data-set-theme="gold">👑 Золотая</button>
-            <button type="button" class="theme-btn" data-set-theme="green">🍀 Зелёная</button>
-            <button type="button" class="theme-btn" data-set-theme="pink">🌸 Розовая</button>
-            <button type="button" class="theme-btn" data-set-theme="newyear">🎅 Новогодняя</button>
-          </div>
-        </div>
+  // Статус (эмодзи + текст)
+  const statusEl = document.getElementById('prof-status');
+  statusEl.textContent = (currentUser.statusEmoji ? currentUser.statusEmoji + ' ' : '') + (currentUser.dnd ? 'Не беспокоить' : 'в сети');
 
-        <div class="block-sec">
-          <h4>🖼️ Профиль и аватар из галереи</h4>
-          <div id="setVerifyBox" class="verify-badge-box hidden">
-            <span class="red-plane">✈</span> Этот аккаунт верефицирован компанией MissGram
-          </div>
-          <div class="av-pick-row">
-            <div id="setAvBox" class="av-circle lg">🎅</div>
-            <label class="btn-blue small-btn">
-              📁 Из галереи
-              <input type="file" id="setGalleryFile" accept="image/*" hidden />
-            </label>
-          </div>
-          <div id="setEmojiList" class="emoji-bar"></div>
-          <input type="text" id="setNameInp" class="inp mt-8" placeholder="Имя" />
-          <button type="button" id="saveProfileBtn" class="btn-blue mt-8">Сохранить профиль</button>
-        </div>
+  document.getElementById('prof-uname').textContent = '@' + currentUser.username;
+  document.getElementById('prof-phone').textContent = currentUser.hidePhone ? 'Номер скрыт' : currentUser.phone;
+  document.getElementById('prof-stars').textContent = currentUser.stars;
+  document.getElementById('prof-ton').textContent = currentUser.ton;
+  const badge = document.getElementById('prof-newyear-badge');
+  if (currentUser.newYearBadge) badge.classList.remove('hidden');
+  else badge.classList.add('hidden');
+  renderChats();
+  renderContacts();
+  renderGifts();
+  renderStats();
+}
 
-        <div class="block-sec">
-          <h4>🔐 Двухфакторная аутентификация (2FA)</h4>
-          <input type="password" id="set2FaInp" class="inp mt-6" placeholder="Пароль 2FA (пусто = выкл)" />
-          <div id="twoFaInfo" class="ok-txt mt-6"></div>
-          <button type="button" id="save2FaBtn" class="btn-blue mt-8">Сохранить 2FA</button>
-        </div>
+function renderStats() {
+  const el2 = document.getElementById('prof-stats');
+  if (!el2 || !currentUser) return;
+  el2.innerHTML = `
+    <div style="display:flex;justify-content:space-between;padding:4px 0;"><span>Сообщений:</span><b>${currentUser.messagesCount || 0}</b></div>
+    <div style="display:flex;justify-content:space-between;padding:4px 0;"><span>Игр:</span><b>${currentUser.gamesPlayed || 0}</b></div>
+    <div style="display:flex;justify-content:space-between;padding:4px 0;"><span>NFT:</span><b>${(currentUser.gifts || []).length}</b></div>
+  `;
+}
 
-        <div class="block-sec admin-sec">
-          <h4>🛡️ Админ-панель (пароль: misha777)</h4>
-          <div id="adminLoginWrap">
-            <div class="row-flex mt-6">
-              <input type="password" id="adminPassInp" class="inp" placeholder="Введите пароль..." />
-              <button type="button" id="adminAuthBtn" class="btn-blue auto-w">Войти</button>
-            </div>
-            <div id="adminPassErr" class="err-txt hidden">Неверный пароль!</div>
-          </div>
+function switchTab(tab) {
+  const tabs = ['chats', 'contacts', 'settings', 'profile'];
+  tabs.forEach(t => {
+    document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+    document.getElementById('nav-' + t).classList.toggle('active', t === tab);
+  });
+}
 
-          <div id="adminToolsWrap" class="hidden">
-            <div class="ok-txt">✅ Админ-доступ открыт (Создатель 2027)</div>
+function saveProfile() {
+  socket.emit('update_profile', {
+    phone: currentUser.phone,
+    firstName: document.getElementById('set-fname').value,
+    lastName: document.getElementById('set-lname').value,
+    username: document.getElementById('set-uname').value,
+    bio: document.getElementById('set-bio').value,
+    avatar: currentUser.avatar
+  });
+  toast('Профиль обновлен');
+}
 
-            <label class="lbl">📢 Мегафон (баннер всем)</label>
-            <div class="row-flex">
-              <input type="text" id="adminPushInp" class="inp" value="🎄 С Новым 2027 годом от Создателя MissGram!" />
-              <button type="button" id="adminSendPushBtn" class="btn-blue auto-w">Всем</button>
-            </div>
+function togglePhoneVisibility() {
+  if (!currentUser) return;
+  currentUser.hidePhone = !currentUser.hidePhone;
+  updateUI();
+  toast(currentUser.hidePhone ? 'Номер скрыт' : 'Номер виден всем');
+}
+// --- ЧАТЫ ---
+function renderChats() {
+  const list = document.getElementById('chats-list');
+  list.innerHTML = '';
+  allChats.forEach(c => {
+    const item = el('div', 'chat-item');
+    item.onclick = () => openChat(c);
+    const av = el('div', 'avatar', (c.title || 'C').charAt(0));
+    const info = el('div', 'chat-info');
+    info.innerHTML = `<div class="chat-top"><div class="chat-name">${c.title}</div><div class="chat-time">${c.lastTime || ''}</div></div><div class="chat-last">${c.lastMessage || 'Нет сообщений'}</div>`;
+    item.append(av, info);
+    list.appendChild(item);
+  });
+}
 
-            <label class="lbl">📌 Закреплённый текст сверху</label>
-            <div class="row-flex">
-              <input type="text" id="adminPinInp" class="inp" value="🎄 С Новым 2027 годом! Отличного настроения!" />
-              <button type="button" id="adminSavePinBtn" class="btn-blue auto-w">Закрепить</button>
-            </div>
+function renderContacts() {
+  const list = document.getElementById('contacts-list');
+  list.innerHTML = '';
+  allUsers.filter(u => u.phone !== currentUser.phone).forEach(u => {
+    const item = el('div', 'chat-item');
+    item.onclick = () => socket.emit('open_private_chat', { myPhone: currentUser.phone, targetUsername: u.username });
+    const av = el('div', 'avatar', (u.firstName || 'U').charAt(0));
+    const info = el('div', 'chat-info');
+    info.innerHTML = `<div class="chat-top"><div class="chat-name">${u.firstName} ${u.lastName || ''}</div></div><div class="chat-last">@${u.username}</div>`;
+    item.append(av, info);
+    list.appendChild(item);
+  });
+}
 
-            <div class="grid-2 mt-8">
-              <button type="button" id="adminGiftAllBtn" class="btn-ghost">🎁 +100 ⭐ всем</button>
-              <button type="button" id="adminClearNyBtn" class="btn-ghost">🧹 Очистить чат 2027</button>
-            </div>
+function openChat(chat) {
+  activeChat = chat;
+  document.getElementById('room-title').textContent = chat.title;
+  document.getElementById('chat-room').classList.remove('hidden');
+  socket.emit('load_messages', { chatId: chat.chatId });
+}
 
-            <label class="lbl mt-8">💎 Выдать / списать Звёзды, TON и NFT игроку</label>
-            <select id="adminUserSelect" class="inp"></select>
-            <div class="row-flex mt-6">
-              <input type="number" id="adminStarsInp" class="inp" placeholder="⭐ Звёзды" />
-              <input type="number" step="0.1" id="adminTonInp" class="inp" placeholder="💎 TON" />
-            </div>
-            <select id="adminNftSelect" class="inp mt-6"></select>
-            <button type="button" id="adminGiveAssetsBtn" class="btn-blue mt-6">Выдать выбранному игроку</button>
+function closeChat() {
+  activeChat = null;
+  document.getElementById('chat-room').classList.add('hidden');
+}
 
-            <label class="lbl mt-8">👥 Управление пользователями (Верификация / Бан / Кик)</label>
-            <div id="adminUsersWrap" class="users-adm mt-6"></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
+socket.on('chat_messages', ({ chatId, messages }) => {
+  if (!activeChat || activeChat.chatId !== chatId) return;
+  const area = document.getElementById('messages-area');
+  area.innerHTML = '';
+  messages.forEach(appendMessage);
+});
 
-  <!-- Основной мессенджер в стиле Telegram -->
-  <div id="appShell" class="tg-app hidden">
-    <aside id="leftPane" class="tg-left">
-      <div class="tg-top">
-        <button type="button" id="burgerBtn" class="round-btn" title="Меню">☰</button>
-        <input type="text" id="searchInp" class="search-inp" placeholder="Поиск" />
-      </div>
-      <div class="ny-bar">
-        <span>🎅 С Новым 2027 годом!</span>
-        <span id="timer2027">00д 00ч 00м</span>
-      </div>
-      <div class="tabs-row" id="tabsBar">
-        <button type="button" class="tab-b active" data-tab="all">Все</button>
-        <button type="button" class="tab-b" data-tab="channels">Каналы</button>
-        <button type="button" class="tab-b" data-tab="dm">Личные</button>
-      </div>
-      <div id="chatsList" class="chats-list"></div>
-    </aside>
+socket.on('new_message', (msg) => {
+  if (activeChat && activeChat.chatId === msg.chatId) appendMessage(msg);
+});
 
-    <main class="tg-right">
-      <header class="tg-head">
-        <button type="button" id="mobBackBtn" class="round-btn mob-only">←</button>
-        <div id="headAv" class="av-circle">🎄</div>
-        <div class="head-meta">
-          <div id="headTitle" class="head-title">🎄 С Новым 2027 годом!</div>
-          <div id="headSub" class="head-sub">в сети • С Новым 2027 годом!</div>
-        </div>
-        <button type="button" id="headGiftsBtn" class="ny-pill-btn">🎁 2027</button>
-      </header>
+socket.on('reaction_updated', ({ msgId, reactions }) => {
+  const bubble = document.querySelector(`.bubble[data-msg-id="${msgId}"]`);
+  if (bubble) {
+    let reactionsBar = bubble.querySelector('.reactions-bar');
+    if (!reactionsBar) { reactionsBar = el('div', 'reactions-bar'); bubble.appendChild(reactionsBar); }
+    reactionsBar.innerHTML = '';
+    Object.keys(reactions).forEach(emoji => {
+      const r = el('div', 'reaction-btn', `${emoji} ${reactions[emoji]}`);
+      r.onclick = () => socket.emit('add_reaction', { msgId, reaction: emoji });
+      reactionsBar.appendChild(r);
+    });
+  }
+});
 
-      <div class="pin-strip">
-        <span class="pin-line"></span>
-        <div class="pin-txt-wrap">
-          <div class="pin-lbl">Закреплено • 🎅 С 2027 годом!</div>
-          <div id="pinText" class="pin-val">🎄 С Новым 2027 годом! Открывай подарки, меняй темы и собирай NFT!</div>
-        </div>
-      </div>
+socket.on('message_deleted', (msgId) => {
+  const bubble = document.querySelector(`.bubble[data-msg-id="${msgId}"]`);
+  if (bubble) bubble.remove();
+});
 
-      <div id="announceBar" class="announce-bar hidden"></div>
-      <div id="messagesList" class="messages-list"></div>
+function appendMessage(m) {
+  const area = document.getElementById('messages-area');
+  if (m.deleted) return;
+  const b = el('div', 'bubble ' + (m.senderPhone === currentUser.phone ? 'out' : 'in'));
+  b.dataset.msgId = m._id;
+  if (m.senderPhone !== currentUser.phone) b.appendChild(el('div', 'bubble-sender', m.senderName));
+  if (m.replyTo) b.appendChild(el('div', 'reply-preview', 'Ответ на сообщение'));
+  if (m.image) {
+    const img = el('img');
+    img.src = m.image;
+    img.style.cssText = 'max-width: 100%; border-radius: 12px; margin-bottom: 4px; display: block;';
+    b.appendChild(img);
+  }
+  if (m.text && m.text.trim()) b.appendChild(el('div', '', m.text));
+  b.appendChild(el('div', 'bubble-meta', m.time));
+  const reactions = el('div', 'reactions-bar');
+  if (m.reactions) {
+    Object.keys(m.reactions).forEach(emoji => {
+      const r = el('div', 'reaction-btn', `${emoji} ${m.reactions[emoji]}`);
+      r.onclick = () => socket.emit('add_reaction', { msgId: m._id, reaction: emoji });
+      reactions.appendChild(r);
+    });
+  }
+  const addReactionBtn = el('div', 'reaction-btn', '❤️');
+  addReactionBtn.onclick = () => socket.emit('add_reaction', { msgId: m._id, reaction: '❤️' });
+  reactions.appendChild(addReactionBtn);
+  b.appendChild(reactions);
+  area.appendChild(b);
+  area.scrollTop = area.scrollHeight;
+}
 
-      <div id="stickersPanel" class="stickers-panel hidden">
-        <div class="st-row">
-          <button type="button" class="st-btn" data-st="🎄✨">🎄✨</button>
-          <button type="button" class="st-btn" data-st="🎅🎁">🎅🎁</button>
-          <button type="button" class="st-btn" data-st="🥂2027">🥂2027</button>
-          <button type="button" class="st-btn" data-st="⛄❄️">⛄❄️</button>
-          <button type="button" class="st-btn" data-st="🎆🎉">🎆🎉</button>
-          <button type="button" class="st-btn" data-st="🎲">🎲</button>
-          <button type="button" class="st-btn" data-st="🎰">🎰</button>
-        </div>
-      </div>
+function sendMessage() {
+  const inp = document.getElementById('msg-input');
+  if (!activeChat || !inp.value.trim()) return;
+  socket.emit('send_message', { chatId: activeChat.chatId, senderPhone: currentUser.phone, text: inp.value });
+  inp.value = '';
+}
 
-      <div id="draftPanel" class="draft-panel hidden">
-        <span id="draftTxt"></span>
-        <button type="button" id="cancelDraftBtn" class="round-btn">✕</button>
-      </div>
+// --- НОВОГОДНЕЕ ПОСЛАНИЕ ---
+function openNewYearMessage() {
+  const h = el('div', '', '📩 Послание от разработчика');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
+  const text = el('div', '', 'Привет, я разработчик MissGram. В этом 2027 году я желаю тебе всего самого наилучшего: хорошей учёбы или работы, чтобы денег было много, и самое главное — чтобы все твои желания сбылись! 🎄🎅');
+  text.style.cssText = 'font-size:15px; line-height:1.5; text-align:center; margin-bottom:20px;';
+  const btn = el('button', 'tg-btn', 'Спасибо!');
+  btn.onclick = closeModal;
+  showModal([h, text, btn]);
+}
 
-      <form id="msgForm" class="composer">
-        <button type="button" id="stToggleBtn" class="round-btn" title="Стикеры и игры">😊</button>
-        <label class="round-btn" title="Фото из галереи">
-          📎
-          <input type="file" id="chatPhotoInput" accept="image/*" hidden />
-        </label>
-        <button type="button" id="vanishBtn" class="round-btn" title="Исчезающее (10 сек)">⏱️</button>
-        <input type="text" id="msgInp" class="comp-inp" placeholder="Сообщение — С Новым 2027 годом!..." autocomplete="off" />
-        <button type="button" id="micRecBtn" class="round-btn" title="Голосовое">🎤</button>
-        <button type="submit" class="send-btn">➤</button>
-      </form>
-    </main>
-  </div>
+// --- ПРОМОКОД ---
+function openPromoModal() {
+  const h = el('div', '', '🎟 Промокод');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
+  const input = el('input', 'tg-input');
+  input.placeholder = 'Введите промокод';
+  const btn = el('button', 'tg-btn', 'Активировать');
+  btn.onclick = () => {
+    if (!input.value.trim()) return toast('Введите код');
+    socket.emit('activate_promo', { phone: currentUser.phone, code: input.value.trim() });
+    closeModal();
+  };
+  showModal([h, input, btn]);
+}
 
-  <script src="/socket.io/socket.io.js"></script>
-  <script src="script.js"></script>
-</body>
-</html>
-  
+// --- ИГРЫ ---
+function openBattlePass() {
+  const h = el('div', '', '🎁 Батл Пасс');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
+  const btnClaim = el('button', 'tg-btn', '🎁 Забрать награду (1000 ⭐)');
+  btnClaim.onclick = () => { socket.emit('claim_battle_pass', { phone: currentUser.phone }); closeModal(); };
+  const btnBuy = el('button', 'tg-btn', '💎 Купить Премиум (10 000 ⭐)');
+  btnBuy.style.background = '#8b5cf6';
+  btnBuy.style.marginTop = '10px';
+  btnBuy.onclick = () => { socket.emit('buy_battle_pass', { phone: currentUser.phone, premium: true }); closeModal(); };
+  showModal([h, btnClaim, btnBuy]);
+}
+
+function openGuessNumber() {
+  const h = el('div', '', '🔢 Угадай число');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
+  const input = el('input', 'tg-input');
+  input.placeholder = 'Число от 1 до 10';
+  input.type = 'number';
+  const btn = el('button', 'tg-btn', 'Угадать');
+  btn.onclick = () => { socket.emit('guess_number', { phone: currentUser.phone, number: input.value }); closeModal(); };
+  showModal([h, input, btn]);
+}
+
+function openContainer() {
+  const h = el('div', '', '📦 Контейнеры');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
+  const sub = el('div', '', 'Открой контейнер за 500 ⭐ и получи NFT!');
+  sub.style.cssText = 'font-size:14px; color:var(--text-sec); margin-bottom:20px; text-align:center;';
+  const btn = el('button', 'tg-btn', '📦 Открыть контейнер (500 ⭐)');
+  btn.onclick = () => { socket.emit('open_container', { phone: currentUser.phone }); closeModal(); };
+  showModal([h, sub, btn]);
+}
+
+function openDice() {
+  const h = el('div', '', '🎲 Кости');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
+  const sub = el('div', '', 'Бросок костей: ставка 50 ⭐');
+  sub.style.cssText = 'font-size:14px; color:var(--text-sec); margin-bottom:20px; text-align:center;';
+  const btn = el('button', 'tg-btn', '🎲 Бросить кости');
+  btn.onclick = () => { socket.emit('play_dice', { phone: currentUser.phone }); closeModal(); };
+  showModal([h, sub, btn]);
+}
+
+// --- МАГАЗИН NFT ---
+function openShop() {
+  const h = el('div', '', '🛒 Магазин NFT');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px;';
+  const list = el('div');
+  list.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 10px;';
+  SHOP_ITEMS.forEach(item => {
+    const card = el('div');
+    card.style.cssText = 'background: var(--bg-sec); border-radius: 16px; padding: 12px; text-align: center; cursor: pointer; border: 1px solid var(--border);';
+    card.innerHTML = `<div style="font-size: 40px;">${item.emoji}</div><div style="font-size: 12px; margin-top: 5px;">${item.name}</div><div style="color: var(--accent); font-weight: bold; margin-top: 5px;">${item.price} ⭐</div>`;
+    card.onclick = () => {
+      socket.emit('buy_nft', { phone: currentUser.phone, itemName: item.name, itemEmoji: item.emoji, itemPrice: item.price, itemImage: item.image });
+      closeModal();
+    };
+    list.appendChild(card);
+  });
+  showModal([h, list]);
+}
+
+// --- АДМИНКА ---
+function openAdminModal() {
+  const pass = prompt('Введите пароль администратора:');
+  if (pass !== 'misha777') return toast('Неверный пароль');
+  const h = el('div', '', '👑 Админ-панель');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
+  const select = el('select', 'tg-input');
+  select.innerHTML = '<option value="">Выберите пользователя...</option>';
+  allUsers.forEach(u => {
+    select.innerHTML += `<option value="${u.username}">${u.firstName} (@${u.username})</option>`;
+  });
+  const actions = el('div');
+  actions.style.cssText = 'display: flex; flex-direction: column; gap: 8px; margin-top: 15px;';
+  const inputStars = el('input', 'tg-input'); inputStars.placeholder = 'Stars'; inputStars.type = 'number';
+  const inputTon = el('input', 'tg-input'); inputTon.placeholder = 'TON'; inputTon.type = 'number';
+  const btnGive = el('button', 'tg-btn', '💰 Выдать Stars и TON');
+  btnGive.style.background = '#2ea6ff';
+  btnGive.onclick = () => {
+    if (!select.value) return toast('Выберите пользователя');
+    socket.emit('admin_give', { adminPass: pass, targetUsername: select.value, stars: Number(inputStars.value) || 0, ton: Number(inputTon.value) || 0 });
+  };
+  const selectDuration = el('select', 'tg-input');
+  selectDuration.innerHTML = `<option value="0">Навсегда</option><option value="60">1 час</option><option value="1440">1 день</option><option value="10080">7 дней</option>`;
+  const btnFreeze = el('button', 'tg-btn', '❄️ Заморозить');
+  btnFreeze.style.background = '#3b82f6';
+  btnFreeze.onclick = () => {
+    if (!select.value) return toast('Выберите пользователя');
+    socket.emit('admin_freeze', { adminPass: pass, targetUsername: select.value, freeze: true, duration: Number(selectDuration.value) });
+  };
+  const btnUnfreeze = el('button', 'tg-btn', '✅ Разморозить');
+  btnUnfreeze.style.background = '#10b981';
+  btnUnfreeze.onclick = () => {
+    if (!select.value) return toast('Выберите пользователя');
+    socket.emit('admin_freeze', { adminPass: pass, targetUsername: select.value, freeze: false });
+  };
+  const btnBan = el('button', 'tg-btn', '🚫 Забанить навсегда');
+  btnBan.style.background = '#ef4444';
+  btnBan.onclick = () => {
+    if (!select.value) return toast('Выберите пользователя');
+    const reason = prompt('Причина бана:');
+    if (reason) socket.emit('admin_ban', { adminPass: pass, targetUsername: select.value, reason });
+  };
+  const btnAbuse = el('button', 'tg-btn', '🚨 Админ-Абьюз (всем NFT)');
+  btnAbuse.style.background = '#f59e0b';
+  btnAbuse.onclick = () => { socket.emit('admin_abuse', { adminPass: pass }); closeModal(); };
+  const selectRole = el('select', 'tg-input');
+  selectRole.innerHTML = '<option value="">Роль...</option><option value="user">User</option><option value="admin">Admin</option><option value="dev">Dev</option>';
+  const btnRole = el('button', 'tg-btn', '👑 Выдать роль');
+  btnRole.style.background = '#8b5cf6';
+  btnRole.onclick = () => {
+    if (!select.value || !selectRole.value) return toast('Выберите пользователя и роль');
+    socket.emit('admin_set_role', { adminPass: pass, targetUsername: select.value, role: selectRole.value });
+  };
+  const inputCode = el('input', 'tg-input'); inputCode.placeholder = 'Промокод (NEWYEAR2027)';
+  const inputPromoStars = el('input', 'tg-input'); inputPromoStars.placeholder = 'Stars'; inputPromoStars.type = 'number';
+  const inputPromoTon = el('input', 'tg-input'); inputPromoTon.placeholder = 'TON'; inputPromoTon.type = 'number';
+  const inputActivations = el('input', 'tg-input'); inputActivations.placeholder = 'Активаций'; inputActivations.type = 'number';
+  const btnPromo = el('button', 'tg-btn', '🎟 Создать промокод');
+  btnPromo.style.background = '#ec4899';
+  btnPromo.onclick = () => {
+    if (!inputCode.value.trim()) return toast('Введите код');
+    socket.emit('admin_create_promo', { adminPass: pass, code: inputCode.value.trim(), stars: Number(inputPromoStars.value) || 0, ton: Number(inputPromoTon.value) || 0, maxActivations: Number(inputActivations.value) || 1 });
+  };
+  actions.append(select, inputStars, inputTon, btnGive, selectDuration, btnFreeze, btnUnfreeze, btnBan, btnAbuse, selectRole, btnRole, inputCode, inputPromoStars, inputPromoTon, inputActivations, btnPromo);
+  showModal([h, actions]);
+}
+
+// --- АВАТАРКИ ---
+function openAvatarPicker() {
+  const h = el('div', '', 'Выберите аватарку');
+  h.style.cssText = 'font-size:18px; font-weight:700; margin-bottom:14px; text-align:center;';
+  const grid = el('div');
+  grid.style.cssText = 'display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;';
+  const avatars = [
+    'https://i.postimg.cc/NjTTpsvg/9b652fe11b2ccf7521b93408c0f85457.jpg',
+    'https://i.postimg.cc/RZffXSxN/9fb22e6864d97e911556cdab466903a3.jpg',
+    'https://i.postimg.cc/43gc0DXf/a9399d55b3dc77b7435cf5abaae8fb33.jpg',
+    'https://i.postimg.cc/T3mmCdvY/c07998f6a8d1adec5d9af689d990f25f.jpg',
+    'https://i.postimg.cc/rpk4HBqF/fb3384b6cb5396e267b6825d56db62f0.jpg'
+  ];
+  avatars.forEach(url => {
+    const img = el('img');
+    img.src = url;
+    img.style.cssText = 'width: 80px; height: 80px; border-radius: 50%; object-fit: cover; cursor: pointer; border: 2px solid var(--border);';
+    img.onclick = () => {
+      socket.emit('update_profile', { phone: currentUser.phone, avatar: url });
+      closeModal();
+      toast('Аватарка обновлена!');
+    };
+    grid.appendChild(img);
+  });
+  showModal([h, grid]);
+}
+
+// --- МОДАЛКИ ---
+function showModal(nodes) {
+  const box = document.getElementById('modal-content');
+  box.innerHTML = '';
+  nodes.forEach(n => box.appendChild(n));
+  document.getElementById('modal-backdrop').classList.remove('hidden');
+}
+function closeModal() { document.getElementById('modal-backdrop').classList.add('hidden'); }
+
+function setTheme(theme) {
+  document.body.className = theme === 'dark' ? '' : theme;
+  localStorage.setItem('missgram_theme', theme);
+}
+
+function logout() {
+  localStorage.removeItem('missgram_phone');
+  document.cookie = "missgram_phone=; max-age=0; path=/";
+  location.reload();
+}
+
+// --- АВТОВХОД ---
+window.addEventListener('DOMContentLoaded', () => {
+  let savedPhone = localStorage.getItem('missgram_phone');
+  if (!savedPhone) {
+    const match = document.cookie.match(new RegExp('(^| )missgram_phone=([^;]+)'));
+    if (match) savedPhone = match[2];
+  }
+  if (savedPhone) socket.emit('auto_login', { phone: savedPhone });
+});
